@@ -51,7 +51,7 @@
         "silk_text_upright": false,
         "zones": {
           "45_degree_only": false,
-          "min_clearance": 0.0
+          "min_clearance": 0.2
         }
       },
       "diff_pair_dimensions": [
@@ -68,19 +68,27 @@
       ],
       "drc_exclusions": [
         [
-          "lib_footprint_mismatch|179650000|159485000|bac744b7-efee-4d3c-9d23-6c1c56d34fe1|00000000-0000-0000-0000-000000000000",
+          "courtyards_overlap|100106200|127988600|71b139b8-cc01-4e35-bba9-d4763fad27a7|782f3e91-a605-4cae-bac7-e0e835121ca4",
           ""
         ],
         [
-          "lib_footprint_mismatch|212037500|157327500|15a3e365-f0df-4def-b653-1bdc3bd32c04|00000000-0000-0000-0000-000000000000",
+          "courtyards_overlap|225142000|132601000|19509c5f-a18d-47ba-8456-873323f7cb71|842cd1af-a50a-43a9-baf0-713f79518161",
           ""
         ],
         [
-          "malformed_courtyard|204500000|148800000|15a3e365-f0df-4def-b653-1bdc3bd32c04|00000000-0000-0000-0000-000000000000",
+          "lib_footprint_mismatch|156620000|136715000|bac744b7-efee-4d3c-9d23-6c1c56d34fe1|00000000-0000-0000-0000-000000000000",
           ""
         ],
         [
-          "malformed_courtyard|204500000|166200000|15a3e365-f0df-4def-b653-1bdc3bd32c04|00000000-0000-0000-0000-000000000000",
+          "lib_footprint_mismatch|192074287|134854782|15a3e365-f0df-4def-b653-1bdc3bd32c04|00000000-0000-0000-0000-000000000000",
+          ""
+        ],
+        [
+          "malformed_courtyard|184536787|126327282|15a3e365-f0df-4def-b653-1bdc3bd32c04|00000000-0000-0000-0000-000000000000",
+          ""
+        ],
+        [
+          "malformed_courtyard|184536787|143727282|15a3e365-f0df-4def-b653-1bdc3bd32c04|00000000-0000-0000-0000-000000000000",
           ""
         ]
       ],
@@ -191,7 +199,7 @@
         {
           "td_allow_use_two_tracks": true,
           "td_curve_segcount": 0,
-          "td_height_ratio": 1.0,
+          "td_height_ratio": 0.6,
           "td_length_ratio": 0.5,
           "td_maxheight": 2.0,
           "td_maxlen": 1.0,
@@ -591,7 +599,7 @@
       "gencad": "",
       "idf": "",
       "netlist": "",
-      "plot": "",
+      "plot": "Gerber/",
       "specctra_dsn": "",
       "step": "",
       "vrml": ""
@@ -734,7 +742,7 @@
   "sheets": [
     [
       "023a9299-8fca-42c9-9141-b90f2c70ff10",
-      "Tang_Primer_20K_Footprint"
+      "C816Classic"
     ]
   ],
   "text_variables": {},

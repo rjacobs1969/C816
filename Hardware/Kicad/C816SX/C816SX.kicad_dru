@@ -7,3 +7,9 @@
 	(constraint disallow micro_via blind_via buried_via)
 	(condition "A.Pad_Type == 'SMD'")
 )
+(rule Minimum_annular_width_1
+	(constraint annular_width (min 0.125mm))
+)
+(rule Minimum_annular_width_2
+	(constraint annular_width (min 0.125mm))
+)
