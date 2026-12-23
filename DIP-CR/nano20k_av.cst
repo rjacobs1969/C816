@@ -1,5 +1,5 @@
 // C8161 audio/video controller - Sipeed Tang Nano 20K, GW2AR-LV18QN88C8/I7
-// HDMI, audio and the CPU's view of them: 16 registers. Only for the 20K.
+// HDMI, audio and keyboard. Sees the CPU's full 24-bit address. Only for the 20K.
 // Pin data: Sipeed schematics v3921/3922 and v3923 (rev 1.31). "J6.8" = header
 // J6, pin 8. J6 is the left header seen from the top with USB-C at the top;
 // pin 1 is nearest to USB-C. Go by these numbers, not by the text on the board.
@@ -31,22 +31,39 @@ IO_PORT "cpu_d[6]" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
 IO_LOC  "cpu_d[7]" 42;        // J5.5
 IO_PORT "cpu_d[7]" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
 
-// ---- CPU address and control ----
-IO_LOC  "cpu_a[0]" 73;        // J6.1
-IO_PORT "cpu_a[0]" IO_TYPE=LVCMOS33 PULL_MODE=UP;
-IO_LOC  "cpu_a[1]" 74;        // J6.2
-IO_PORT "cpu_a[1]" IO_TYPE=LVCMOS33 PULL_MODE=UP;
-IO_LOC  "cpu_a[2]" 85;        // J6.4: also a card contact that SPI mode does not use; 10K pull-up
-IO_PORT "cpu_a[2]" IO_TYPE=LVCMOS33 PULL_MODE=UP;
-IO_LOC  "cpu_a[3]" 80;        // J5.4: same as 85
-IO_PORT "cpu_a[3]" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+// ---- CPU address, multiplexed by two SN74LVC245AN running on 3.3 V ----
+// V_HI (U8): CPU A8-A15 -> mux_a[0..7], on while mux_hi_oe_n is low
+// V_LO (U9): CPU A0-A7  -> mux_a[0..7], on while mux_lo_oe_n is low
+// Wired like the pair of the 9K and with the same two enable lines, but DIR (1)
+// and VCC (20) go to 3.3 V. The converters are strong enough for the LEDs.
+// nano20k/cpu_bus.v makes the 24-bit address of it.
+IO_LOC  "mux_a[0]" 73;        // J6.1: 245 pin 18, A8 / A0
+IO_PORT "mux_a[0]" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+IO_LOC  "mux_a[1]" 74;        // J6.2: 245 pin 17, A9 / A1
+IO_PORT "mux_a[1]" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+IO_LOC  "mux_a[2]" 85;        // J6.4: 245 pin 16, A10 / A2; also a card contact that SPI mode does not use; 10K pull-up
+IO_PORT "mux_a[2]" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+IO_LOC  "mux_a[3]" 80;        // J5.4: 245 pin 15, A11 / A3; same as 85
+IO_PORT "mux_a[3]" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+IO_LOC  "mux_a[4]" 17;        // J6.15: 245 pin 14, A12 / A4; LED2 lights with it
+IO_PORT "mux_a[4]" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+IO_LOC  "mux_a[5]" 20;        // J6.16: 245 pin 13, A13 / A5; LED5
+IO_PORT "mux_a[5]" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+IO_LOC  "mux_a[6]" 19;        // J6.17: 245 pin 12, A14 / A6; LED4
+IO_PORT "mux_a[6]" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+IO_LOC  "mux_a[7]" 18;        // J6.18: 245 pin 11, A15 / A7; LED3
+IO_PORT "mux_a[7]" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+IO_LOC  "mux_hi_oe_n" 16;     // J6.7: from 9K pin 77. LED1 lights with it
+//   Low: mux_a = A8-A15 and cpu_d = bank. High: mux_a = A0-A7 and cpu_d = data
+IO_PORT "mux_hi_oe_n" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+
+// ---- CPU control ----
 IO_LOC  "cpu_rwb" 77;         // J6.5: high = read
 IO_PORT "cpu_rwb" IO_TYPE=LVCMOS33 PULL_MODE=UP;
 IO_LOC  "av_cs_n" 15;         // J6.6: from 9K pin 38, low = access. LED0 lights with it
 IO_PORT "av_cs_n" IO_TYPE=LVCMOS33 PULL_MODE=UP;
-IO_LOC  "cpu_irq_n" 16;       // J6.7: open drain. LED1 lights with it, so connect it to the IRQ line
-//   through a Schottky diode (BAT85, cathode to this pin): the LED would
-//   otherwise overload the VIA. The IRQ line has 4.7K to 3.3 V.
+IO_LOC  "cpu_irq_n" 49;       // J5.12: open drain, straight to the IRQ line, which has 4.7K to 3.3 V.
+//   Also switches the backlight of an LCD, which we do not have (27K to 3.3 V)
 IO_PORT "cpu_irq_n" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
 IO_LOC  "cpu_res_n" 79;       // J5.14: from 9K pin 63. Input only. The board has a 5.1K pull-down here
 IO_PORT "cpu_res_n" IO_TYPE=LVCMOS33 PULL_MODE=NONE;
@@ -86,7 +103,7 @@ IO_PORT "clk27" IO_TYPE=LVCMOS33 PULL_MODE=NONE;
 
 // ---- Spare: remove the // when your design uses them ----
 // microSD card, not on the headers. SPI mode only: the other two data lines are
-// cpu_a[2] and cpu_a[3].
+// mux_a[2] and mux_a[3].
 // IO_LOC  "sd_clk" 83;
 // IO_PORT "sd_clk" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
 // IO_LOC  "sd_mosi" 82;
@@ -102,6 +119,5 @@ IO_PORT "clk27" IO_TYPE=LVCMOS33 PULL_MODE=NONE;
 // IO_PORT "ddc_scl" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
 // IO_LOC  "ddc_sda" 52;      // open drain
 // IO_PORT "ddc_sda" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
-// Free header pins: 17, 18, 19, 20 (LED2 to LED5, only for signals driven by an
-// FPGA), 49 (also switches the LCD backlight), 75, 76, 86 (USB debugger).
-// 17 to 20 suit an SPI chip such as an MCP23S17 or a flash chip.
+// Free header pins: 75, 76, 86. They are wired to the USB debugger chip, which may
+// drive them.

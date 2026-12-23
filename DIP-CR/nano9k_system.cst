@@ -36,9 +36,11 @@ IO_LOC  "mux_a[7]" 79;        // J6.9: 245 pin 11, A15 / A7
 IO_PORT "mux_a[7]" IO_TYPE=LVCMOS18 PULL_MODE=UP;
 
 // 245 pin 19 (OE). Each needs a 10K pull-up to 3.3 V. Never drive both low.
-IO_LOC  "mux_hi_oe_n" 77;     // J6.10: U_HI pin 19
+// They also switch the second pair of converters (U8, U9), which runs on 3.3 V and
+// brings the address to the 20K. mux_hi_oe_n also goes to the 20K, J6.7.
+IO_LOC  "mux_hi_oe_n" 77;     // J6.10: U_HI and U8 pin 19, 20K J6.7
 IO_PORT "mux_hi_oe_n" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
-IO_LOC  "mux_lo_oe_n" 76;     // J6.11: U_LO pin 19
+IO_LOC  "mux_lo_oe_n" 76;     // J6.11: U_LO and U9 pin 19
 IO_PORT "mux_lo_oe_n" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
 
 // ---- CPU data bus: bank address while PHI2 is low, data while high ----

@@ -34,7 +34,7 @@
 // Memory as the CPU sees it:
 //   bank $00       16 pages of 4 KB, translated by the MMU, one map per task
 //   $00DD00-DDFF   W65C22 VIA, 16 registers
-//   $00DE00-DEFF   audio/video controller (Tang Nano 20K), 16 registers
+//   $00DE00-DEFF   audio/video controller (Tang Nano 20K), 256 registers
 //   $00DF00-DFFF   registers of this controller, see below
 //   $00F800-FFFF   reads come from the boot ROM while CTRL bit 0 is set
 //   $000000-1FFF   block RAM 0
