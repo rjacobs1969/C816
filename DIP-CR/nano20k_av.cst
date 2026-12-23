@@ -1,5 +1,6 @@
 // C8161 audio/video controller - Sipeed Tang Nano 20K, GW2AR-LV18QN88C8/I7
 // HDMI, audio and keyboard. Sees the CPU's full 24-bit address. Only for the 20K.
+// The design is in nano20k; HDMI, audio and keyboard are still to come there.
 // Pin data: Sipeed schematics v3921/3922 and v3923 (rev 1.31). "J6.8" = header
 // J6, pin 8. J6 is the left header seen from the top with USB-C at the top;
 // pin 1 is nearest to USB-C. Go by these numbers, not by the text on the board.

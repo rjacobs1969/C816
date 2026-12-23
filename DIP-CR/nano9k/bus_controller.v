@@ -21,6 +21,10 @@
 // In an I/O cycle, 20K select falls 4 steps after PHI2 rises and data comes out
 // after 8.
 //
+// Writes to $800000-FFFFFF go to the 20K at full speed. Its select falls 3 steps after
+// PHI2 rises (together with it above 8 MHz) and rises when PHI2 falls: that tells the
+// 20K that the data is right.
+//
 // The VIA has its own clock that never changes: 1 MHz. When the CPU uses the VIA,
 // its PHI2 stays low until the next VIA clock rises, and then both rise and fall
 // together. The select falls while both are low, and rises one step after the end.
@@ -37,6 +41,7 @@
 //   $00DE00-DEFF   audio/video controller (Tang Nano 20K), 256 registers
 //   $00DF00-DFFF   registers of this controller, see below
 //   $00F800-FFFF   reads come from the boot ROM while CTRL bit 0 is set
+//   $800000-FFFFFF video and audio memory in the 20K, write only
 //   $000000-1FFF   block RAM 0
 //   $002000-3FFF   block RAM 1, second port for the DMA engine
 //   $004000-5FFF   block RAM 2, second port for the DMA engine
@@ -46,7 +51,7 @@
 //                  A block that is off shows the SRAM below it. The blocks are at
 //                  these CPU addresses in all tasks: the MMU only maps the SRAM
 //   banks $01-$0F  SRAM, not translated
-//   banks $10-$FF  nothing
+//   banks $10-$7F  nothing
 //
 // Registers:
 //   $DF00 CTRL    bit 0 = boot ROM on (1 after reset)
@@ -181,6 +186,7 @@ module bus_controller #(
     wire is_av  = data && bank0 && (page == 8'hDE);
     wire is_reg = data && bank0 && (page == 8'hDF);
     wire is_rom = valid && bank0 && (page[7:3] == 5'b11111) && rom_on && read;
+    wire is_vid = data && bank[7] && !read;
     wire is_io  = is_via || is_av || is_reg || is_rom;
     wire in_block = !page[7] ? blocks[page[6:5]]
                              : (page[6:5] == 2'b11) && blocks[4] && (read || rom_write);
@@ -253,7 +259,7 @@ module bus_controller #(
     // Gowin IDE keep Place & Route > "Place output register to IOB" on.
     reg  [5:0] step = 6'd0;
     reg  [2:0] pause = 3'd0;            // extra steps before the next cycle
-    reg        via = 1'b0, io = 1'b0, ram = 1'b0, block = 1'b0;
+    reg        via = 1'b0, io = 1'b0, vid = 1'b0, ram = 1'b0, block = 1'b0;
     reg  [5:0] last = 6'd63;            // known one step after PHI2 rises, never 0
     reg        cycle_end = 1'b0;        // this is the last step of the cycle
     (* syn_preserve = 1, keep *) reg high = 1'b0;
@@ -317,6 +323,8 @@ module bus_controller #(
             if (rise) begin
                 step        <= 6'd0;
                 high        <= 1'b1;
+                av_cs_n     <= !(is_vid && fast);
+                vid         <= is_vid;
                 cpu_phi2    <= !is_via;     // the VIA case is below
                 via         <= is_via;
                 io          <= is_io;
@@ -342,6 +350,8 @@ module bus_controller #(
                 low <= mux_a;
             if (step == (fastest ? 6'd0 : fast ? 6'd1 : 6'd2) && block && read)
                 d_oe <= 1'b1;
+            if (step == 6'd2 && vid)
+                av_cs_n <= 1'b0;
             if (step == 6'd3 && io)
                 av_cs_n <= !is_av;
             if (step == 6'd7 && io)
