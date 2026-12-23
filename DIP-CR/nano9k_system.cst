@@ -66,7 +66,7 @@ IO_LOC  "cpu_phi2" 35;        // J5.14: CPU clock, made by the 9K
 IO_PORT "cpu_phi2" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
 IO_LOC  "cpu_vda" 41;         // J5.15
 IO_PORT "cpu_vda" IO_TYPE=LVCMOS33 PULL_MODE=DOWN;
-IO_LOC  "cpu_irq_n" 51;       // J5.17: shared with the 20K, open drain, 3.3K pull-up to 3.3 V
+IO_LOC  "cpu_irq_n" 51;       // J5.17: shared with the 20K, open drain, 4.7K pull-up to 3.3 V
 IO_PORT "cpu_irq_n" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
 IO_LOC  "cpu_res_n" 63;       // J6.1: 10K pull-down, holds the CPU until the 9K is ready
 IO_PORT "cpu_res_n" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
