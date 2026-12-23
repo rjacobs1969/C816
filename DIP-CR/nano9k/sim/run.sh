@@ -44,7 +44,7 @@ one() {  # expected result, name, parameters...
     want=$1; name=$2; shift 2; par=(); plus=(); rom=$t/boot_rom.v
     [ "$name" = "no image, 6 MHz" ] && rom=boot_rom.v     # once with the real file
     for a; do [ "${a:0:1}" = + ] && plus+=("$a") || par+=("-Ptb.$a"); done; f="$t/$BASHPID"
-    $IVERILOG -g2012 -DSLEEP -s tb -o "$f" "${par[@]}" sim/tb.v sim/models.v sim/sdpb.v bus_controller.v block_ram.v \
+    $IVERILOG -g2012 -DSLEEP -s tb -o "$f" "${par[@]}" sim/tb.v ../nano20k/cpu_bus.v sim/models.v sim/sdpb.v bus_controller.v block_ram.v \
         text_display.v font_ram.v psram_dma.v sim/psram.v "$rom" || exit 1
     log=$($VVP "$f" "${plus[@]}"); out=$(grep -E '^(PASS|FAIL)' <<< "$log" | head -1)
     r=WRONG; [ "${out%%:*}" = "$want" ] && r=ok
@@ -78,6 +78,8 @@ run PASS "speeds 1-6, other random numbers"      SEED=7 $quick
 run PASS "speeds 1-6, clock pin early, others late" D_PHI=4.0 D_OUT=7.0 D_IN=5.0 $quick
 run PASS "speeds 1-6, clock pin late, others early" D_PHI=7.0 D_OUT=4.0 D_IN=2.0 $quick
 run PASS "speeds 1-16, very fast chips"          $fast $quick
+run PASS "20K with a 135 MHz clock"              AV_CLK=7.407 CYCLES=1500 $quick
+run FAIL "must fail: 20K with a 27 MHz clock"   AV_CLK=37.037 CYCLES=100 $quick
 run FAIL "must fail: 85 ns SRAM"                 TAA=85
 run FAIL "must fail: 10 MHz, datasheet chips"    MHZ=10 MAX=10
 while [ $n -gt 0 ]; do wait -n || bad=1; n=$((n - 1)); done

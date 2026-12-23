@@ -16,7 +16,8 @@ Clock, address multiplexing, MMU, SRAM control, text display, DMA to the PSRAM a
 | `nano9k_system.sdc` | Clock constraint |
 | `../nano9k_system.cst` | Pins |
 | `../kicad/DIP-CR.pdf` | Schematic of the whole computer. The KiCad 10 project is next to it |
-| `sim/run.sh` | Simulation of the bus (needs Icarus Verilog: `sudo pacman -S iverilog`) |
+| `../nano20k/cpu_bus.v` | The 20K's side of the CPU bus: gives it the full 24-bit address |
+| `sim/run.sh` | Simulation of the bus, with the 20K's side (needs Icarus Verilog: `sudo pacman -S iverilog`) |
 | `sim/run_psram.sh` | Simulation of the DMA engine with 80 combinations of delays |
 | `sim/run_video.py` | Simulation of the text display, compares every pixel |
 

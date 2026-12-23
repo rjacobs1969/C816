@@ -12,12 +12,13 @@ module settled #(parameter W = 1) (input [W-1:0] in, input real t, output reg ok
 endmodule
 
 // SN74LVC245A at 1.8 V, -40 to 85 C: tpd 12.7, ten 15.3, tdis 17 ns
-module lvc245 #(parameter real K = 1) (input [7:0] a, input oe_n, output [7:0] b, output reg driving);
+// At 3.3 V (the pair for the 20K): 6.3, 8.5 and 7.5 ns
+module lvc245 #(parameter real K = 1, TPD = 12.7, TEN = 15.3, TDIS = 17) (input [7:0] a, input oe_n, output [7:0] b, output reg driving);
     wire ok_a, ok_oe;
-    settled #(8) s1 (a, 12.7 * K, ok_a);
-    settled #(1) s2 (oe_n, 15.3 * K, ok_oe);
+    settled #(8) s1 (a, TPD * K, ok_a);
+    settled #(1) s2 (oe_n, TEN * K, ok_oe);
     initial driving = 0;
-    always @(oe_n) if (oe_n === 1'b0) driving <= #1 1'b1; else driving <= #(17 * K) 1'b0;
+    always @(oe_n) if (oe_n === 1'b0) driving <= #1 1'b1; else driving <= #(TDIS * K) 1'b0;
     assign b = !driving ? 8'bz : (oe_n === 1'b0 && ok_a && ok_oe) ? a : 8'bx;
 endmodule
 

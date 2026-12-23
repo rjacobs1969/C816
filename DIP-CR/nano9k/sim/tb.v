@@ -114,15 +114,43 @@ module tb;
     as6c4008 #(TAA, "SRAM 0", K) ram0 ({ra, a[11:0]}, ce_n[0], oe_n, we_n, d, dr_0);
     as6c4008 #(TAA, "SRAM 1", K) ram1 ({ra, a[11:0]}, ce_n[1], oe_n, we_n, d, dr_1);
 
-    // ---- 20K: 16 registers, answers in 25 ns, lets go in 15 ns ----
-    reg [7:0] av [0:15]; reg dr_av = 0; wire av_ok; 
-    settled #(6) s_av ({a[3:0], rwb, av_n}, 25.0, av_ok);
-    wire av_on = !av_n && rwb;
-    always @(av_on) if (av_on) dr_av <= #3 1; else dr_av <= #15 0;
-    reg [7:0] av_last = 8'bx; wire [7:0] av_now = av_ok ? av[a[3:0]] : 8'bx;
-    always @(av_now or av_on) if (av_on) av_last = av_now;
-    assign d = !dr_av ? 8'bz : av_on ? av_now : av_last;
-    always @(posedge av_n) if (rwb === 1'b0) av[a[3:0]] = d;
+    // ---- Address converters for the 20K, on 3.3 V ----
+    // The LEDs (510 ohm) and pull-ups on the 20K pull the lines up when both are off
+    wire [7:0] mux33; wire dr_hi33, dr_lo33;
+    lvc245 #(K, 6.3, 8.5, 7.5) v_hi (a[15:8], p_hi, mux33, dr_hi33);
+    lvc245 #(K, 6.3, 8.5, 7.5) v_lo (a[7:0],  p_lo, mux33, dr_lo33);
+    assign (weak1, weak0) mux33 = 8'hFF;
+    always @(dr_hi33 or dr_lo33) if (dr_hi33 && dr_lo33 && !dut.fast) fail("both 20K converters on");
+
+    // ---- 20K: 256 registers behind cpu_bus.v, which is the real design ----
+    parameter real AV_CLK = 10.0;       // 100 MHz, no relation to the 9K's clock
+    reg vclk20 = 0; always #(AV_CLK / 2) vclk20 = ~vclk20;
+    reg [18:0] v_i; always @* v_i <= #(D_IN) {av_n, p_hi, rwb, d, mux33};
+    wire l_start, l_done, l_write, f_vdoe; wire [23:0] l_addr; wire [7:0] l_wdata, f_vdout;
+    reg [7:0] av [0:255]; reg [7:0] av_q = 0; reg dr_av = 0; reg [7:0] v_dout = 0;
+    cpu_bus av_bus (.clk(vclk20), .mux_a(v_i[7:0]), .mux_hi_oe_n(v_i[17]), .av_cs_n(v_i[18]), .cpu_rwb(v_i[16]),
+        .d_in(v_i[15:8]), .d_out(f_vdout), .d_oe(f_vdoe), .start(l_start), .done(l_done), .write(l_write),
+        .addr(l_addr), .wdata(l_wdata), .rdata(av_q));
+    always @* dr_av <= #(D_OUT) (f_vdoe === 1'b1);  always @* v_dout <= #(D_OUT) f_vdout;
+    assign d = dr_av ? v_dout : 8'bz;
+    integer av_uses = 0;
+    always @(posedge vclk20) begin
+        av_q <= av[l_addr[7:0]];
+        if (l_done && l_write) av[l_addr[7:0]] <= l_wdata;
+        if (l_start) begin
+            av_uses = av_uses + 1;
+            if (l_addr[23:8] !== 16'h00DE && !may_crash) fail("20K: wrong address");
+        end
+    end
+    // Bank and A8-A15 must be right in every cycle, also in those for other chips
+    // The reference is what the CPU shows when the converter is switched off
+    reg [16:0] highs [0:15]; integer put = 0, got = 0; wire [16:0] cpu_high;
+    always @(posedge p_hi) begin highs[put % 16] = cpu_high; put = put + 1; end
+    always @(posedge vclk20) if (av_bus.got_high) begin
+        if (highs[got % 16][16] === 1'b1 && av_bus.high !== highs[got % 16][15:0]) fail("20K: wrong bank or A8-A15");
+        got = got + 1;
+        if (put - got > 2 || got > put) fail("20K: lost count of the cycles");
+    end
 
     realtime t_rise = 0, t_fall = 0, t_dchg = 0;
     // ---- VIA: selected 10 ns before PHI2 rises, answers 25 ns after it ----
@@ -209,6 +237,7 @@ module tb;
         end
         if (SPEEDTEST == 2 && may_crash && rd && da && !pa && ad >= 24'h002000 && ad < 24'h006000 && dut.speed >= FLIP) q = q ^ 8'h10;
     end endtask
+    assign cpu_high = {cpu_on && res_n && !may_crash, cpu_d, a[15:8]};
     reg [7:0] q, q2;
     task rd8(input [23:0] ad); bus(ad, 1, 0, 1, 0, q); endtask
     task wr8(input [23:0] ad, input [7:0] v); bus(ad, 0, v, 1, 0, q2); endtask
@@ -401,7 +430,7 @@ module tb;
     // ---- Random test: compare with an independent picture of the memory ----
     // Cells 0-FFFFF are SRAM, from 100000 on block RAM (at its CPU address)
     reg [7:0]  shadow [0:1179647]; reg known [0:1179647];
-    reg [7:0]  smap [0:255]; reg [3:0] stask, ssel; reg [7:0] sav [0:15]; reg [7:0] svia [0:15];
+    reg [7:0]  smap [0:255]; reg [3:0] stask, ssel; reg [7:0] sav [0:255]; reg [7:0] svia [0:15];
     reg [7:0]  sblk;
     reg [23:0] pool [0:255];
     reg [23:0] ad; reg [20:0] ph; integer i, k, reads = 0, seed, sum; reg [7:0] v;
@@ -479,7 +508,7 @@ module tb;
         wr8(24'h00DF07, MHZ);
         rd8(24'h00DF0F); if (q !== 8'h87) fail("wrong ID");
         rd8(24'h00DF00); if (q !== 8'h00) fail("ROM still on");
-        for (i = 0; i < 16; i = i + 1) begin sav[i] = $random(seed); wr8(24'h00DE00 + i, sav[i]); end
+        for (i = 0; i < 256; i = i + 1) begin sav[i] = $random(seed); wr8(24'h00DE00 + i, sav[i]); end
         for (i = 0; i < 16; i = i + 1) begin svia[i] = $random(seed); wr8(24'h00DD00 + i, svia[i]); end
 
         // 3. Random reads and writes
@@ -502,8 +531,8 @@ module tb;
             else if (i < 203) idle;
             else if (i < 207) begin rd8(24'h00DD00 + v[3:0]); if (q !== svia[v[3:0]]) fail("VIA: wrong data"); end
             else if (i < 210) begin wr8(24'h00DD00 + v[3:0], ~v); svia[v[3:0]] = ~v; end
-            else if (i < 220) begin rd8(24'h00DE00 + v[3:0]); if (q !== sav[v[3:0]]) fail("20K: wrong data"); end
-            else if (i < 226) begin wr8(24'h00DE00 + v[3:0], ~v); sav[v[3:0]] = ~v; end
+            else if (i < 220) begin rd8(24'h00DE00 + v); if (q !== sav[v]) fail("20K: wrong data"); end
+            else if (i < 226) begin wr8(24'h00DE00 + v, ~v); sav[v] = ~v; end
             else if (i < 229) begin sblk = v & 8'h9F; wr8(24'h00DF09, v); rd8(24'h00DF09); if (q !== sblk) fail("BLOCKS: wrong value"); end
             else if (i < 230) wr8(24'h00DF0A, (K < 0.5 ? 2 : 8) + v[1:0]);
             else if (i < 234) begin wr8(24'h00DF02, v); stask = v[3:0]; end
@@ -588,6 +617,8 @@ module tb;
         for (i = 0; i < 256; i = i + 1) if (dut.map_a[i] !== i % 16) fail("reset: map not cleared");
 
         errors = errors + flash.errors + via.errors + ram0.errors + ram1.errors;
+        if (SPEEDTEST == 0 && av_uses < 256) fail("20K: hardly used");
+        $display("  20K: %0d cycles for it, A8-A23 checked in %0d cycles", av_uses, got);
         $display("%0s: %0d errors, %0d SRAM reads checked, %0.2f MHz, bus overlap: %0.1f ns, VIA %0.1f ns",
             errors ? "FAIL" : "PASS", errors, reads, fastest, worst_clash, worst_via);
         $finish;
