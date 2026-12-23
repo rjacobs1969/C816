@@ -1,0 +1,107 @@
+// C8161 audio/video controller - Sipeed Tang Nano 20K, GW2AR-LV18QN88C8/I7
+// HDMI, audio and the CPU's view of them: 16 registers. Only for the 20K.
+// Pin data: Sipeed schematics v3921/3922 and v3923 (rev 1.31). "J6.8" = header
+// J6, pin 8. J6 is the left header seen from the top with USB-C at the top;
+// pin 1 is nearest to USB-C. Go by these numbers, not by the text on the board.
+//
+// - Every pin here is 3.3 V. None of them tolerates 5 V.
+// - Leave the LCD connector empty: it shares pins with HDMI and the CPU bus.
+// - Leave header pins J6.10 (25) and J6.11 (26) open: they belong to HDMI.
+// - Gowin IDE: Project > Configuration > Dual-Purpose Pin >
+//   "Use SSPI as regular IO" (pins 52 to 56).
+// - Connect the grounds of both Nanos, but not their 3.3 V pins.
+// - The SDRAM is inside the FPGA and needs no lines here. The Gowin tools
+//   connect it by its fixed port names (O_sdram_clk, IO_sdram_dq, ...).
+
+// ---- CPU data bus. Drive it only while av_cs_n is low and cpu_rwb is high ----
+IO_LOC  "cpu_d[0]" 27;        // J6.8
+IO_PORT "cpu_d[0]" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+IO_LOC  "cpu_d[1]" 28;        // J6.9
+IO_PORT "cpu_d[1]" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+IO_LOC  "cpu_d[2]" 29;        // J6.12
+IO_PORT "cpu_d[2]" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+IO_LOC  "cpu_d[3]" 30;        // J6.13
+IO_PORT "cpu_d[3]" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+IO_LOC  "cpu_d[4]" 31;        // J6.14
+IO_PORT "cpu_d[4]" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+IO_LOC  "cpu_d[5]" 48;        // J5.10
+IO_PORT "cpu_d[5]" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+IO_LOC  "cpu_d[6]" 41;        // J5.6
+IO_PORT "cpu_d[6]" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+IO_LOC  "cpu_d[7]" 42;        // J5.5
+IO_PORT "cpu_d[7]" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+
+// ---- CPU address and control ----
+IO_LOC  "cpu_a[0]" 73;        // J6.1
+IO_PORT "cpu_a[0]" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+IO_LOC  "cpu_a[1]" 74;        // J6.2
+IO_PORT "cpu_a[1]" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+IO_LOC  "cpu_a[2]" 85;        // J6.4: also a card contact that SPI mode does not use; 10K pull-up
+IO_PORT "cpu_a[2]" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+IO_LOC  "cpu_a[3]" 80;        // J5.4: same as 85
+IO_PORT "cpu_a[3]" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+IO_LOC  "cpu_rwb" 77;         // J6.5: high = read
+IO_PORT "cpu_rwb" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+IO_LOC  "av_cs_n" 15;         // J6.6: from 9K pin 38, low = access. LED0 lights with it
+IO_PORT "av_cs_n" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+IO_LOC  "cpu_irq_n" 16;       // J6.7: open drain. LED1 lights with it, so connect it to the IRQ line
+//   through a Schottky diode (BAT85, cathode to this pin): the LED would
+//   otherwise overload the VIA. The IRQ line has 4.7K to 3.3 V.
+IO_PORT "cpu_irq_n" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+IO_LOC  "cpu_res_n" 79;       // J5.14: from 9K pin 63. Input only. The board has a 5.1K pull-down here
+IO_PORT "cpu_res_n" IO_TYPE=LVCMOS33 PULL_MODE=NONE;
+
+// ---- USB keyboard: USB-A socket, 5 V from J5.1 ----
+// 27 ohm in series and 15K to ground on each line. Core: nand2mario/usb_hid_host
+IO_LOC  "usb_dp" 71;          // J5.18: D+
+IO_PORT "usb_dp" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+IO_LOC  "usb_dm" 72;          // J5.17: D-
+IO_PORT "usb_dm" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+
+// ---- HDMI: use ELVDS_OBUF, as NESTang does ----
+// Not TLVDS_OBUF/LVDS25: that needs a 2.5 V bank (Gowin DS226, table 2-1). This
+// bank has 3.3 V, and CPU data pins 41 and 42 share it.
+IO_LOC  "tmds_clk_p" 33,34;
+IO_PORT "tmds_clk_p" IO_TYPE=LVCMOS33D PULL_MODE=NONE DRIVE=8;
+IO_LOC  "tmds_d_p[0]" 35,36;
+IO_PORT "tmds_d_p[0]" IO_TYPE=LVCMOS33D PULL_MODE=NONE DRIVE=8;
+IO_LOC  "tmds_d_p[1]" 37,38;
+IO_PORT "tmds_d_p[1]" IO_TYPE=LVCMOS33D PULL_MODE=NONE DRIVE=8;
+IO_LOC  "tmds_d_p[2]" 39,40;
+IO_PORT "tmds_d_p[2]" IO_TYPE=LVCMOS33D PULL_MODE=NONE DRIVE=8;
+
+// ---- Onboard audio amplifier (MAX98357A). Leave J5.7, 8, 9 and 11 open ----
+IO_LOC  "i2s_bclk" 56;
+IO_PORT "i2s_bclk" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+IO_LOC  "i2s_lrck" 55;
+IO_PORT "i2s_lrck" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+IO_LOC  "i2s_din" 54;         // data to the amplifier
+IO_PORT "i2s_din" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+IO_LOC  "amp_en" 51;          // high = on
+IO_PORT "amp_en" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+
+// ---- Clock ----
+IO_LOC  "clk27" 4;            // 27 MHz
+IO_PORT "clk27" IO_TYPE=LVCMOS33 PULL_MODE=NONE;
+
+// ---- Spare: remove the // when your design uses them ----
+// microSD card, not on the headers. SPI mode only: the other two data lines are
+// cpu_a[2] and cpu_a[3].
+// IO_LOC  "sd_clk" 83;
+// IO_PORT "sd_clk" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+// IO_LOC  "sd_mosi" 82;
+// IO_PORT "sd_mosi" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+// IO_LOC  "sd_miso" 84;
+// IO_PORT "sd_miso" IO_TYPE=LVCMOS33 PULL_MODE=NONE;
+// IO_LOC  "sd_cs_n" 81;
+// IO_PORT "sd_cs_n" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+// Monitor detection and EDID, onboard only:
+// IO_LOC  "hdmi_hpd" 26;     // high = monitor connected. Input only
+// IO_PORT "hdmi_hpd" IO_TYPE=LVCMOS33 PULL_MODE=NONE;
+// IO_LOC  "ddc_scl" 53;      // open drain
+// IO_PORT "ddc_scl" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+// IO_LOC  "ddc_sda" 52;      // open drain
+// IO_PORT "ddc_sda" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+// Free header pins: 17, 18, 19, 20 (LED2 to LED5, only for signals driven by an
+// FPGA), 49 (also switches the LCD backlight), 75, 76, 86 (USB debugger).
+// 17 to 20 suit an SPI chip such as an MCP23S17 or a flash chip.

@@ -1,0 +1,154 @@
+// C8161 system controller - Sipeed Tang Nano 9K, GW1NR-LV9QN88PC6/I5
+// Bus side of the W65C816S, MMU, SRAM control. Only for the 9K.
+// Pin data: Sipeed schematic v3674. "J5.5" = header J5, pin 5. J5 is the left
+// header seen from the top with USB-C at the top; pin 1 is nearest to USB-C.
+//
+// - Leave the microSD slot empty: its pins 36 to 39 select the VIA, the SRAMs
+//   and the 20K. Leave both LCD connectors empty too.
+// - Leave the CPU's VPA pin open.
+// - Tie the CPU's NMI and ABORT pins to 3.3 V with 3.3K each.
+// - Gowin IDE: Project > Configuration > Dual-Purpose Pin >
+//   "Use SSPI as regular IO" (pins 53 to 56) and
+//   "Use MSPI as regular IO" (pins 59 to 62).
+// - Connect the grounds of both Nanos, but not their 3.3 V pins.
+
+// ---- CPU address, multiplexed by two SN74LVC245AN running on 1.8 V ----
+// U_HI: CPU A8-A15 -> mux_a[0..7], on while PHI2 is low   (mux_hi_oe_n)
+// U_LO: CPU A0-A7  -> mux_a[0..7], on while PHI2 is high  (mux_lo_oe_n)
+// On both chips: DIR (1) and VCC (20) to 1.8 V, GND (10) to ground,
+// A side (2-9) to the CPU, B side (18-11) to these pins.
+// INPUTS ONLY: this bank runs on 1.8 V.
+IO_LOC  "mux_a[0]" 86;        // J6.2: 245 pin 18, A8  / A0
+IO_PORT "mux_a[0]" IO_TYPE=LVCMOS18 PULL_MODE=UP;
+IO_LOC  "mux_a[1]" 85;        // J6.3: 245 pin 17, A9  / A1
+IO_PORT "mux_a[1]" IO_TYPE=LVCMOS18 PULL_MODE=UP;
+IO_LOC  "mux_a[2]" 84;        // J6.4: 245 pin 16, A10 / A2
+IO_PORT "mux_a[2]" IO_TYPE=LVCMOS18 PULL_MODE=UP;
+IO_LOC  "mux_a[3]" 83;        // J6.5: 245 pin 15, A11 / A3
+IO_PORT "mux_a[3]" IO_TYPE=LVCMOS18 PULL_MODE=UP;
+IO_LOC  "mux_a[4]" 82;        // J6.6: 245 pin 14, A12 / A4
+IO_PORT "mux_a[4]" IO_TYPE=LVCMOS18 PULL_MODE=UP;
+IO_LOC  "mux_a[5]" 81;        // J6.7: 245 pin 13, A13 / A5
+IO_PORT "mux_a[5]" IO_TYPE=LVCMOS18 PULL_MODE=UP;
+IO_LOC  "mux_a[6]" 80;        // J6.8: 245 pin 12, A14 / A6
+IO_PORT "mux_a[6]" IO_TYPE=LVCMOS18 PULL_MODE=UP;
+IO_LOC  "mux_a[7]" 79;        // J6.9: 245 pin 11, A15 / A7
+IO_PORT "mux_a[7]" IO_TYPE=LVCMOS18 PULL_MODE=UP;
+
+// 245 pin 19 (OE). Each needs a 10K pull-up to 3.3 V. Never drive both low.
+IO_LOC  "mux_hi_oe_n" 77;     // J6.10: U_HI pin 19
+IO_PORT "mux_hi_oe_n" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+IO_LOC  "mux_lo_oe_n" 76;     // J6.11: U_LO pin 19
+IO_PORT "mux_lo_oe_n" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+
+// ---- CPU data bus: bank address while PHI2 is low, data while high ----
+IO_LOC  "cpu_d[0]" 25;        // J5.5
+IO_PORT "cpu_d[0]" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+IO_LOC  "cpu_d[1]" 26;        // J5.6
+IO_PORT "cpu_d[1]" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+IO_LOC  "cpu_d[2]" 27;        // J5.7
+IO_PORT "cpu_d[2]" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+IO_LOC  "cpu_d[3]" 28;        // J5.8
+IO_PORT "cpu_d[3]" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+IO_LOC  "cpu_d[4]" 29;        // J5.9
+IO_PORT "cpu_d[4]" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+IO_LOC  "cpu_d[5]" 30;        // J5.10
+IO_PORT "cpu_d[5]" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+IO_LOC  "cpu_d[6]" 33;        // J5.11
+IO_PORT "cpu_d[6]" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+IO_LOC  "cpu_d[7]" 34;        // J5.12
+IO_PORT "cpu_d[7]" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+
+// ---- CPU control ----
+IO_LOC  "cpu_rwb" 40;         // J5.13: high = read
+IO_PORT "cpu_rwb" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+IO_LOC  "cpu_phi2" 35;        // J5.14: CPU clock, made by the 9K
+IO_PORT "cpu_phi2" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+IO_LOC  "cpu_vda" 41;         // J5.15
+IO_PORT "cpu_vda" IO_TYPE=LVCMOS33 PULL_MODE=DOWN;
+IO_LOC  "cpu_irq_n" 51;       // J5.17: shared with the 20K, open drain, 3.3K pull-up to 3.3 V
+IO_PORT "cpu_irq_n" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+IO_LOC  "cpu_res_n" 63;       // J6.1: 10K pull-down, holds the CPU until the 9K is ready
+IO_PORT "cpu_res_n" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+
+// ---- SRAM: A0-A11 come straight from the CPU, A12-A18 from the MMU ----
+IO_LOC  "ram_a[12]" 53;       // J5.18
+IO_PORT "ram_a[12]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+IO_LOC  "ram_a[13]" 54;       // J5.19
+IO_PORT "ram_a[13]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+IO_LOC  "ram_a[14]" 55;       // J5.20
+IO_PORT "ram_a[14]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+IO_LOC  "ram_a[15]" 56;       // J5.21
+IO_PORT "ram_a[15]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+IO_LOC  "ram_a[16]" 57;       // J5.22
+IO_PORT "ram_a[16]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+IO_LOC  "ram_a[17]" 48;       // J6.19
+IO_PORT "ram_a[17]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+IO_LOC  "ram_a[18]" 49;       // J6.20
+IO_PORT "ram_a[18]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+IO_LOC  "ram_oe_n" 31;        // J6.21: only low while PHI2 is high
+IO_PORT "ram_oe_n" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+IO_LOC  "ram_we_n" 32;        // J6.22: only low while PHI2 is high
+IO_PORT "ram_we_n" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+IO_LOC  "ram_ce_n[0]" 37;     // J5.2: the 9K has a 10K pull-up here, so the SRAM stays off at power-up
+IO_PORT "ram_ce_n[0]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+IO_LOC  "ram_ce_n[1]" 39;     // J5.4: same; leave open with a single SRAM
+IO_PORT "ram_ce_n[1]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+
+// ---- Audio/video controller (Tang Nano 20K) ----
+IO_LOC  "av_cs_n" 38;         // J5.1: only low while PHI2 is high; 10K pull-up to 3.3 V
+IO_PORT "av_cs_n" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+
+// ---- W65C22S VIA, $DD00 ----
+// CS2B to this pin, CS1 to 3.3 V, RS0-RS3 to CPU A0-A3, RWB, D0-D7 and RESB
+// to the CPU lines. PHI2 to pin 42 here, not to the CPU's PHI2. IRQB through a Schottky diode (BAT85, cathode to the
+// VIA): the S version drives its IRQ pin high as well as low.
+IO_LOC  "via_cs_n" 36;        // J5.3: add 10K to 3.3 V, so the VIA stays off at power-up
+IO_PORT "via_cs_n" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+IO_LOC  "via_phi2" 42;        // J5.16: the VIA's own clock, always 1 MHz
+IO_PORT "via_phi2" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+
+// ---- On the 9K board ----
+IO_LOC  "clk27" 52;           // 27 MHz clock
+IO_PORT "clk27" IO_TYPE=LVCMOS33 PULL_MODE=NONE;
+IO_LOC  "btn_reset_n" 3;      // onboard button, low when pressed
+IO_PORT "btn_reset_n" IO_TYPE=LVCMOS18 PULL_MODE=UP;
+// Onboard LEDs, low = on. 1.8 V like the button.
+IO_LOC  "led_n[0]" 10;
+IO_PORT "led_n[0]" IO_TYPE=LVCMOS18 PULL_MODE=UP DRIVE=8;
+IO_LOC  "led_n[1]" 11;
+IO_PORT "led_n[1]" IO_TYPE=LVCMOS18 PULL_MODE=UP DRIVE=8;
+IO_LOC  "led_n[2]" 13;
+IO_PORT "led_n[2]" IO_TYPE=LVCMOS18 PULL_MODE=UP DRIVE=8;
+IO_LOC  "led_n[3]" 14;
+IO_PORT "led_n[3]" IO_TYPE=LVCMOS18 PULL_MODE=UP DRIVE=8;
+IO_LOC  "led_n[4]" 15;
+IO_PORT "led_n[4]" IO_TYPE=LVCMOS18 PULL_MODE=UP DRIVE=8;
+IO_LOC  "led_n[5]" 16;
+IO_PORT "led_n[5]" IO_TYPE=LVCMOS18 PULL_MODE=UP DRIVE=8;
+
+// ---- The board's own 4 MB flash chip, for the ROMs ----
+// The FPGA starts from its internal flash, so this chip is free.
+IO_LOC  "flash_clk" 59;    
+IO_PORT "flash_clk" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+IO_LOC  "flash_cs_n" 60;   
+IO_PORT "flash_cs_n" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+IO_LOC  "flash_mosi" 61;   
+IO_PORT "flash_mosi" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+IO_LOC  "flash_miso" 62;   
+IO_PORT "flash_miso" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+
+// ---- Spare: remove the // when your design uses them ----
+// IO_LOC  "uart_tx" 17;      // serial port over USB-C
+// IO_PORT "uart_tx" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+// IO_LOC  "uart_rx" 18;
+// IO_PORT "uart_rx" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+// Text display on the 9K's HDMI connector. Leave J5.23, J5.24 and J6.12 to J6.17 open.
+IO_LOC  "hdmi_clk_p" 69,68;
+IO_PORT "hdmi_clk_p" IO_TYPE=LVCMOS33D PULL_MODE=NONE DRIVE=8;
+IO_LOC  "hdmi_d_p[0]" 71,70;
+IO_PORT "hdmi_d_p[0]" IO_TYPE=LVCMOS33D PULL_MODE=NONE DRIVE=8;
+IO_LOC  "hdmi_d_p[1]" 73,72;
+IO_PORT "hdmi_d_p[1]" IO_TYPE=LVCMOS33D PULL_MODE=NONE DRIVE=8;
+IO_LOC  "hdmi_d_p[2]" 75,74;
+IO_PORT "hdmi_d_p[2]" IO_TYPE=LVCMOS33D PULL_MODE=NONE DRIVE=8;
