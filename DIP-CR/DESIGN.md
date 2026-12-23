@@ -219,3 +219,6 @@ Change the schematic in KiCad: `draw_schematic.py` made the first version, and o
 - Gowin DS117 (9K FPGA) and DS226 (20K FPGA)
 - Datasheets of the W65C816S, W65C22S, SN74LVC245A, AS6C4008, MCP1700, IS66WVH8M8 and EM638325
 - NESTang by nand2mario, for HDMI on the 20K
+
+74ae602a-3509-4441-8cbe-f0d19808c950
+
