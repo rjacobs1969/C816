@@ -11,6 +11,7 @@ Where the details are:
 | Subject | File |
 |---|---|
 | Wiring | `kicad/DIP-CR.pdf`, and the KiCad 10 project next to it |
+| Check of the wiring, script that drew the schematic | `kicad/tools/` |
 | Pins of the 9K and the 20K | `nano9k_system.cst`, `nano20k_av.cst` |
 | Building, first power-up, speed test, ROMs | `nano9k/README.md` |
 | Memory map and registers of the 9K | top of `nano9k/bus_controller.v`, `text_display.v`, `psram_dma.v` |
@@ -185,11 +186,15 @@ Used for all checks: Yosys, nextpnr-himbaechel and Apicula (`gowin_pack`).
 | `nano9k/sim/run_psram.sh`: DMA with different delays | 82 of 82 |
 | `nano9k/sim/run_video.py`: text display | every pixel right |
 | `nano20k/sim/run.sh`: 20K with its SDRAM | 8 of 8 as expected |
-| KiCad electrical rules, netlist against both pin files | no errors |
+| KiCad electrical rules | no errors |
+| `kicad/tools/check_wiring.py`: schematic against both pin files and the datasheets | no errors |
 
 The simulation needs Icarus Verilog. What it assumes is at the end of both READMEs. Most important: the delays
 of the FPGA pins are estimates, and Gowin publishes almost no timing for the PSRAM and the SDRAM, so datasheets
 of similar chips were used (ISSI IS66WVH8M8, EtronTech EM638325-6).
+
+After every change of the schematic or of a `.cst` file, run `kicad/tools/check_wiring.py` (needs KiCad 10).
+Change the schematic in KiCad: `draw_schematic.py` made the first version, and only starts again from zero.
 
 ## Still open
 **First, on hardware**
