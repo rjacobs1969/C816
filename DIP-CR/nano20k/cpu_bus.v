@@ -10,9 +10,10 @@
 //          For a read, rdata must be right within 20 ns: enough for a block RAM
 //   done:  the cycle is over. For a write, wdata is right now
 //
-// clk needs no relation to the CPU clock, but must be 100 MHz or more.
-// The address is the CPU's own, before the MMU of the 9K. Today the 9K selects the
-// 20K only for $00DE00-$00DEFF.
+// clk needs no relation to the CPU clock, but must be 100 MHz or more. It is 108 MHz.
+// The address is the CPU's own, before the MMU of the 9K. The 9K selects the 20K for
+// $00DE00-$00DEFF, and for writes to $800000-$FFFFFF. Those run at full speed: use
+// addr and wdata at done.
 
 module cpu_bus (
     input  wire         clk,

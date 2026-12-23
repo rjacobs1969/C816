@@ -123,7 +123,7 @@ module tb;
     always @(dr_hi33 or dr_lo33) if (dr_hi33 && dr_lo33 && !dut.fast) fail("both 20K converters on");
 
     // ---- 20K: 256 registers behind cpu_bus.v, which is the real design ----
-    parameter real AV_CLK = 10.0;       // 100 MHz, no relation to the 9K's clock
+    parameter real AV_CLK = 9.259;      // 108 MHz, no relation to the 9K's clock
     reg vclk20 = 0; always #(AV_CLK / 2) vclk20 = ~vclk20;
     reg [18:0] v_i; always @* v_i <= #(D_IN) {av_n, p_hi, rwb, d, mux33};
     wire l_start, l_done, l_write, f_vdoe; wire [23:0] l_addr; wire [7:0] l_wdata, f_vdout;
@@ -136,12 +136,34 @@ module tb;
     integer av_uses = 0;
     always @(posedge vclk20) begin
         av_q <= av[l_addr[7:0]];
-        if (l_done && l_write) av[l_addr[7:0]] <= l_wdata;
+        if (l_done && l_write && !l_addr[23]) av[l_addr[7:0]] <= l_wdata;
         if (l_start) begin
             av_uses = av_uses + 1;
-            if (l_addr[23:8] !== 16'h00DE && !may_crash) fail("20K: wrong address");
+            if (l_addr[23:8] !== 16'h00DE && !(l_addr[23] === 1'b1 && l_write) && !may_crash) fail("20K: wrong address");
         end
     end
+    // The video memory, also the real design. Every write of the CPU to $800000-FFFFFF
+    // must reach the SDRAM, once and in order. Nothing else may
+    wire f_sc, f_sras, f_scas, f_swe, f_soe, v_waiting, v_lost; wire [1:0] f_sba; wire [10:0] f_sa; wire [3:0] f_sdqm; wire [31:0] f_sd;
+    reg s_clk = 0, s_ras = 1, s_cas = 1, s_we = 1, s_oe = 0; reg [1:0] s_ba = 0; reg [10:0] s_a = 0; reg [3:0] s_dqm = 15; reg [31:0] s_d = 0;
+    video_memory #(.INIT_CLOCKS(2000)) vmem (.clk(vclk20), .clk_ok(1'b1),
+        .push(l_done && l_write && l_addr[23]), .push_addr(l_addr[22:0]), .push_data(l_wdata),
+        .waiting(v_waiting), .lost(v_lost), .clear_lost(1'b0),
+        .rd_valid(1'b0), .rd_addr(18'd0), .rd_taken(), .rd_ready(), .rd_data(),
+        .sd_clk(f_sc), .sd_ras_n(f_sras), .sd_cas_n(f_scas), .sd_we_n(f_swe), .sd_ba(f_sba), .sd_a(f_sa),
+        .sd_dqm(f_sdqm), .sd_d_out(f_sd), .sd_d_oe(f_soe), .sd_d_in(32'd0));
+    always @* s_clk <= #(D_PHI) f_sc;
+    always @* {s_ras, s_cas, s_we, s_ba, s_a, s_dqm} <= #(D_OUT) {f_sras, f_scas, f_swe, f_sba, f_sa, f_sdqm};
+    always @* {s_oe, s_d} <= #(D_OUT) {f_soe, f_sd};
+    wire [31:0] s_dq = s_oe ? s_d : 32'bz;
+    sdram_chip #(.TINIT(2000 * AV_CLK), .STORE(0)) sdram (s_clk, s_ras, s_cas, s_we, s_ba, s_a, s_dqm, s_dq);
+    reg [30:0] vq [0:1023]; integer v_put = 0, v_got = 0; reg v_off = 0;    // off: the CPU has crashed on purpose
+    always @(posedge may_crash) v_off = 1;
+    always @(sdram.wrote) begin
+        if (!v_off && (v_got >= v_put || {sdram.w_addr, sdram.w_data} !== vq[v_got % 1024])) fail("video memory: wrong write");
+        v_got = v_got + 1;
+    end
+
     // Bank and A8-A15 must be right in every cycle, also in those for other chips
     // The reference is what the CPU shows when the converter is switched off
     reg [16:0] highs [0:15]; integer put = 0, got = 0; wire [16:0] cpu_high;
@@ -227,10 +249,11 @@ module tb;
         if (rd) cpu_on <= #(20*K) 0; else cpu_d <= #(40*K) wd;
         @(negedge phi2);
         q = d;
+        if (ad[23] && !rd && da && res_n) begin vq[v_put % 1024] = {ad[22:0], wd}; v_put = v_put + 1; end
         if (SPEEDTEST != 0 && rd && ad[23:16] != 0) begin
             // SRAM data in the speed test: too late = random, and the CPU goes on
             if ($realtime - t_dchg < 15 * K || ^q === 1'bx) q = $random;
-        end else if (rd && (da || pa)) begin
+        end else if (rd && (da || pa) && !ad[23]) begin     // nobody answers from $800000 on
             if ($realtime - t_dchg < 15 * K) fail("tDSR violated");
             if (^q === 1'bx) fail("CPU reads unknown data");
             hold_q = q; -> hold_check;
@@ -524,11 +547,17 @@ module tb;
             i = $random(seed) & 255; ad = pool[$random(seed) & 255]; v = $random(seed);
             ph = cell_of(ad, i >= 100);
             if (i < 100) begin wr8(ad, v); shadow[ph] = v; known[ph] = 1; end
-            else if (i < 200) begin
+            else if (i < 194) begin
                 if (known[ph]) begin rd8(ad); reads = reads + 1; if (q !== shadow[ph]) fail("SRAM: wrong data"); end
                 else idle;
             end
-            else if (i < 203) idle;
+            else if (i < 196) idle;
+            else if (i < 203) begin                 // video memory: 1 to 4 writes, and cycles that must do nothing
+                for (m = 0; m <= v[1:0]; m = m + 1) wr8({1'b1, ad[22:0]} + {v, 15'd0} + m, v ^ (m * 85));
+                bus({1'b1, ad[22:0]}, 1, 0, 1, 0, q2);          // a read
+                if (v[2]) bus({1'b1, ad[22:0]}, 0, v, 0, 0, q2);    // internal cycle of INC in emulation mode
+                if (v[3]) wr8(24'h7F0000 + ad[15:0], v);
+            end
             else if (i < 207) begin rd8(24'h00DD00 + v[3:0]); if (q !== svia[v[3:0]]) fail("VIA: wrong data"); end
             else if (i < 210) begin wr8(24'h00DD00 + v[3:0], ~v); svia[v[3:0]] = ~v; end
             else if (i < 220) begin rd8(24'h00DE00 + v); if (q !== sav[v]) fail("20K: wrong data"); end
@@ -616,9 +645,12 @@ module tb;
         rd8(24'h00DF0A); if (q !== 8) fail("reset: SRAM time not back");
         for (i = 0; i < 256; i = i + 1) if (dut.map_a[i] !== i % 16) fail("reset: map not cleared");
 
+        #2000 if (!v_off && (v_put != v_got || v_waiting)) fail("video memory: writes are missing");
+        if (v_lost || (CYCLES > 400 && v_put < 10)) fail("video memory: lost or hardly used");
+        errors = errors + sdram.errors;
         errors = errors + flash.errors + via.errors + ram0.errors + ram1.errors;
         if (SPEEDTEST == 0 && av_uses < 256) fail("20K: hardly used");
-        $display("  20K: %0d cycles for it, A8-A23 checked in %0d cycles", av_uses, got);
+        $display("  20K: %0d cycles for it, A8-A23 checked in %0d cycles, %0d writes to video memory", av_uses, got, v_got);
         $display("%0s: %0d errors, %0d SRAM reads checked, %0.2f MHz, bus overlap: %0.1f ns, VIA %0.1f ns",
             errors ? "FAIL" : "PASS", errors, reads, fastest, worst_clash, worst_via);
         $finish;
