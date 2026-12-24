@@ -37,7 +37,7 @@ NANOS = {'A1': 'nano9k_system.cst', 'A2': 'nano20k_av.cst'}
 SIGNALS = {
     'cpu_d': 'D#', 'ram_a': 'RAM_A#', 'ram_ce_n': 'RAM#_CE', 'mux_hi_oe_n': 'MUX_HI_OE', 'mux_lo_oe_n': 'MUX_LO_OE',
     'cpu_rwb': 'R/W', 'cpu_phi2': 'PHI2', 'cpu_vda': 'VDA', 'cpu_irq_n': 'IRQ', 'cpu_res_n': 'RES', 'ram_oe_n': 'RAM_OE',
-    'ram_we_n': 'RAM_WE', 'av_cs_n': 'AV_CS', 'via_cs_n': 'VIA_CS', 'via_phi2': 'VIA_PHI2', 'usb_dp': 'USB_D+',
+    'cpu_nmi_n': 'NMI', 'cpu_vp_n': 'VP', 'av_cs_n': 'AV_CS', 'via_cs_n': 'VIA_CS', 'via_phi2': 'VIA_PHI2', 'usb_dp': 'USB_D+',
     'usb_dm': 'USB_D-',
 }
 MUX = {'A1': 'MUX_A#', 'A2': 'VMUX_A#'}
@@ -53,10 +53,10 @@ def converter(supply, enable, first, mux):
 
 
 SRAM = dict(enumerate((
-    'RAM_A18 RAM_A16 RAM_A14 RAM_A12 A7 A6 A5 A4 A3 A2 A1 A0 D0 D1 D2 GND '
-    'D3 D4 D5 D6 D7 CE A10 RAM_OE A11 A9 A8 RAM_A13 RAM_WE RAM_A17 RAM_A15 +3V3').split(), 1))
+    'RAM_A18 RAM_A16 RAM_A14 A12 A7 A6 A5 A4 A3 A2 A1 A0 D0 D1 D2 GND '
+    'D3 D4 D5 D6 D7 CE A10 RAM_OE A11 A9 A8 RAM_A13 R/W RAM_A17 RAM_A15 +3V3').split(), 1))
 CHIPS = {
-    'U1': {2: 'RDY', 3: 'ABORT', 4: 'IRQ', 6: 'NMI', 8: '+3V3', 21: 'GND', 34: 'R/W', 36: 'BE', 37: 'PHI2', 39: 'VDA',
+    'U1': {1: 'VP', 2: 'RDY', 3: 'ABORT', 4: 'IRQ', 6: 'NMI', 8: '+3V3', 21: 'GND', 34: 'R/W', 36: 'BE', 37: 'PHI2', 39: 'VDA',
            40: 'RES', **bus(9, 'A', 12), **bus(22, 'A', 4, 12), **bus(33, 'D', 8, step=-1)},
     'U2': converter('+1V8', 'MUX_HI_OE', 8, 'MUX_A'),
     'U3': converter('+1V8', 'MUX_LO_OE', 0, 'MUX_A'),

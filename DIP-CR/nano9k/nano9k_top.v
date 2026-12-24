@@ -14,13 +14,14 @@ module nano9k_top #(
     inout  wire [7:0]   cpu_d,
     input  wire         cpu_rwb,
     input  wire         cpu_vda,
+    input  wire         cpu_vp_n,
     inout  wire         cpu_irq_n,
+    inout  wire         cpu_nmi_n,
     output wire         cpu_phi2,
     output wire         cpu_res_n,
-    output wire [18:12] ram_a,
+    output wire [18:13] ram_a,
     output wire [1:0]   ram_ce_n,
     output wire         ram_oe_n,
-    output wire         ram_we_n,
     output wire         av_cs_n,
     output wire         via_cs_n,
     output wire         via_phi2,
@@ -57,6 +58,8 @@ module nano9k_top #(
     wire [5:0] led;
     assign cpu_d     = d_oe ? d_out : 8'bz;
     assign cpu_irq_n = 1'bz;            // only listens for now
+    wire       nmi;
+    assign cpu_nmi_n = nmi ? 1'b0 : 1'bz;   // open drain, 3.3K pull-up on the line
     assign led_n     = ~led;
 
     wire        text_wr, dma_wr;
@@ -76,9 +79,9 @@ module nano9k_top #(
         .clk(clk), .reset_in_n(btn_reset_n & locked),
         .mux_a(mux_a), .mux_hi_oe_n(mux_hi_oe_n), .mux_lo_oe_n(mux_lo_oe_n),
         .d_in(cpu_d), .d_out(d_out), .d_oe(d_oe),
-        .cpu_rwb(cpu_rwb), .cpu_vda(cpu_vda),
+        .cpu_rwb(cpu_rwb), .cpu_vda(cpu_vda), .cpu_vp_n(cpu_vp_n), .nmi(nmi),
         .cpu_irq_n(cpu_irq_n), .cpu_phi2(cpu_phi2), .cpu_res_n(cpu_res_n),
-        .ram_a(ram_a), .ram_ce_n(ram_ce_n), .ram_oe_n(ram_oe_n), .ram_we_n(ram_we_n),
+        .ram_a(ram_a), .ram_ce_n(ram_ce_n), .ram_oe_n(ram_oe_n),
         .av_cs_n(av_cs_n), .via_cs_n(via_cs_n), .via_phi2(via_phi2), .led(led),
         .flash_clk(flash_clk), .flash_cs_n(flash_cs_n),
         .flash_mosi(flash_mosi), .flash_miso(flash_miso),

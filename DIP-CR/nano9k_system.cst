@@ -6,7 +6,7 @@
 // - Leave the microSD slot empty: its pins 36 to 39 select the VIA, the SRAMs
 //   and the 20K. Leave both LCD connectors empty too.
 // - Leave the CPU's VPA pin open.
-// - Tie the CPU's NMI and ABORT pins to 3.3 V with 3.3K each.
+// - Tie the CPU's NMI, ABORT, RDY and BE pins to 3.3 V with 3.3K each.
 // - Gowin IDE: Project > Configuration > Dual-Purpose Pin >
 //   "Use SSPI as regular IO" (pins 53 to 56) and
 //   "Use MSPI as regular IO" (pins 59 to 62).
@@ -68,14 +68,18 @@ IO_LOC  "cpu_phi2" 35;        // J5.14: CPU clock, made by the 9K
 IO_PORT "cpu_phi2" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
 IO_LOC  "cpu_vda" 41;         // J5.15
 IO_PORT "cpu_vda" IO_TYPE=LVCMOS33 PULL_MODE=DOWN;
+IO_LOC  "cpu_vp_n" 32;        // J6.22: low while the CPU reads an interrupt vector
+IO_PORT "cpu_vp_n" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+IO_LOC  "cpu_nmi_n" 53;       // J5.18: open drain, 3.3K pull-up to 3.3 V
+IO_PORT "cpu_nmi_n" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
 IO_LOC  "cpu_irq_n" 51;       // J5.17: shared with the 20K, open drain, 4.7K pull-up to 3.3 V
 IO_PORT "cpu_irq_n" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
 IO_LOC  "cpu_res_n" 63;       // J6.1: 10K pull-down, holds the CPU until the 9K is ready
 IO_PORT "cpu_res_n" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
 
-// ---- SRAM: A0-A11 come straight from the CPU, A12-A18 from the MMU ----
-IO_LOC  "ram_a[12]" 53;       // J5.18
-IO_PORT "ram_a[12]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+// ---- SRAM: A0-A12 come straight from the CPU, A13-A18 from the MMU ----
+// WE (pin 29) goes to the CPU's R/W. That is only right with this version of the design,
+// which keeps the select high while PHI2 is low.
 IO_LOC  "ram_a[13]" 54;       // J5.19
 IO_PORT "ram_a[13]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
 IO_LOC  "ram_a[14]" 55;       // J5.20
@@ -90,9 +94,7 @@ IO_LOC  "ram_a[18]" 49;       // J6.20
 IO_PORT "ram_a[18]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
 IO_LOC  "ram_oe_n" 31;        // J6.21: only low while PHI2 is high
 IO_PORT "ram_oe_n" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
-IO_LOC  "ram_we_n" 32;        // J6.22: only low while PHI2 is high
-IO_PORT "ram_we_n" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
-IO_LOC  "ram_ce_n[0]" 37;     // J5.2: the 9K has a 10K pull-up here, so the SRAM stays off at power-up
+IO_LOC  "ram_ce_n[0]" 37;     // J5.2: only low while PHI2 is high. The 9K has a 10K pull-up here, so the SRAM stays off at power-up
 IO_PORT "ram_ce_n[0]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
 IO_LOC  "ram_ce_n[1]" 39;     // J5.4: same; leave open with a single SRAM
 IO_PORT "ram_ce_n[1]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;

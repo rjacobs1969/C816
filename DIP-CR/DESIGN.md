@@ -1,7 +1,7 @@
 # C816 DIP-CR: design facts and decisions
 
 Everything that was decided or found out about this computer, with the reasons, so that anyone
-can go on from here without the history. State: 23 December 2026.
+can go on from here without the history. State: 24 December 2026.
 
 **Status: everything is simulated and built with the open-source tools. Nothing has run on real
 hardware, and nothing has been built in the Gowin IDE yet.**
@@ -56,12 +56,12 @@ The 3.3 V pins of the two Nanos are not connected to each other; their grounds a
 | `$100000-7FFFFF` | Nothing |
 | `$800000-FFFFFF` | Video and audio memory (SDRAM of the 20K), **write only** |
 
-- MMU: 16 maps ("tasks") of 16 pages of 4 KB, for bank 0 only. The block RAMs and the I/O are at the
+- MMU: 16 maps ("tasks") of 8 pages of 8 KB, for bank 0 only. The block RAMs and the I/O are at the
   same address in every task. A block that is switched off (`$DF09`) shows the SRAM below it.
 
 Registers of the 9K: `$DF00` CTRL, `01` LED, `02` TASK, `03` MAPSEL, `04` STATUS, `05` FCTRL,
-`06` FDATA, `07` SPEED, `08` WDOG, `09` BLOCKS, `0A` SRAMTIME, `0F` ID (`$87`), `10-1F` map,
-`20-27` text display, `28-2F` DMA.
+`06` FDATA, `07` SPEED, `08` WDOG, `09` BLOCKS, `0A` SRAMTIME, `0B` VECTOR, `0C` NMI,
+`0F` ID (`$87`), `10-17` map, `20-27` text display, `28-2F` DMA, `E0-FF` own interrupt vectors.
 
 ## The CPU bus
 - **Two phases.** While PHI2 is low, the CPU shows the bank (A16-A23) on D0-D7. The converters
@@ -76,7 +76,13 @@ Registers of the 9K: `$DF00` CTRL, `01` LED, `02` TASK, `03` MAPSEL, `04` STATUS
 - The address that the 20K sees is the CPU's own, before the MMU.
 - Up to 8 MHz one converter is off before the other goes on. Above that they can overlap for a few ns.
 - VDA is used, so that I/O does not react to internal cycles of the CPU. VPA is not used: leave it open.
-- The 9K does not drive SRAM A0-A11; they come straight from the CPU. So only the CPU can copy to the
+- **SRAM WE is the CPU's R/W**, not a pin of the 9K. So the SRAM select does the timing: it is only low
+  while PHI2 is high. Before that the address still changes and D0-D7 carry the bank, and a write would
+  go to a wrong place. This wiring and an older 9K design do not work together.
+- **SRAM OE stays on a pin of the 9K.** With OE on the select or on ground, the SRAM and the CPU drive
+  D0-D7 at the same time for about 15 ns in every read. Avoiding that without OE makes SRAM cycles 11% slower.
+- A12 of the SRAM comes from the CPU, so the MMU has pages of 8 KB, like the block RAMs. That made a pin free.
+- The 9K does not drive SRAM A0-A12; they come straight from the CPU. So only the CPU can copy to the
   SRAM, and the DMA engine works with block RAM.
 
 One cycle at 6 MHz, after the falling edge of PHI2:
@@ -107,6 +113,14 @@ One cycle at 6 MHz, after the falling edge of PHI2:
   When the CPU uses the VIA it waits for that clock, and both clocks then rise and fall together.
 - IRQ is one line with 4.7K to 3.3 V, open drain. The W65C22**S** also drives its IRQ pin high, so it
   needs a Schottky diode (D1, BAT85, cathode to the VIA). The two FPGAs only pull low and need none.
+- **NMI** comes from the 9K (`$DF0C`), open drain. It is for interrupts that programs cannot switch off.
+- **VP** goes to the 9K, so it knows when the CPU reads an interrupt vector. With `$DF0B` on, the vector then
+  comes from a table in the 9K (`$DFE0-DFFF`), whatever is in memory at `$FFE0-FFFF`. That is for running the
+  ROMs of other computers. A program that reads these addresses still gets the memory.
+- **RDY is not used:** when something needs more time, the 9K keeps PHI2 low or high for longer. The CPU allows
+  that without a limit. ABORT is not used either, because no pin is left.
+- A latch (74LVC573) for RES, NMI, ABORT and more, loaded over the SRAM address lines, worked in the simulation
+  and would make the SD pins of the 9K free. Not used, to keep the computer simple.
 - NMI, ABORT, RDY and BE have 3.3K to 3.3 V each. RES has 10K to ground: the CPU stays in reset until the
   9K is ready.
 
@@ -120,7 +134,7 @@ starts from its internal flash, so the flash chip is free for this.
   domain, order of code page 437). No sound. The boot program shows its messages there.
 - DMA between block RAM 1/2 and the PSRAM: 8 KB in about 0.23 ms. The PSRAM clock is 24 MHz on purpose: wide
   margins, and no third PLL.
-- 24 of the 26 block RAMs of the 9K are in use, and about 25% of its logic.
+- 23 of the 26 block RAMs of the 9K are in use, and about 25% of its logic.
 
 ## Video memory in the 20K
 - The CPU can only write. The delay of the SDRAM would stop the CPU on every read, while writes wait in a
@@ -177,12 +191,12 @@ Used for all checks: Yosys, nextpnr-himbaechel and Apicula (`gowin_pack`).
 - Apicula refuses `ELVDS_OBUF` on the HDMI pins of the 20K ("it is a true lvds pin"), so it cannot make a file
   for the 20K with HDMI. Without HDMI it works. The Gowin IDE should accept it: the NESTang project uses the same.
 - The tools connect the PSRAM and the SDRAM inside the FPGAs by fixed port names (`O_psram_*`, `O_sdram_*`, ...).
-- Lowest results: 9K 104 MHz (needs 96), 20K 127 MHz with the read side in use (needs 108).
+- Lowest results: 9K 98 MHz in six builds, up to 117 (needs 96; the pixel clock only 25.2), 20K 127 MHz with the read side in use (needs 108).
 
 ## What has been checked
 | Check | Result |
 |---|---|
-| `nano9k/sim/run.sh`: bus, CPU, SRAM, VIA, flash, DMA, 20K, 1 to 16 MHz | 22 of 22 as expected |
+| `nano9k/sim/run.sh`: bus, CPU, SRAM, VIA, flash, DMA, 20K, NMI and vectors, 1 to 16 MHz | 22 of 22 as expected |
 | `nano9k/sim/run_psram.sh`: DMA with different delays | 82 of 82 |
 | `nano9k/sim/run_video.py`: text display | every pixel right |
 | `nano20k/sim/run.sh`: 20K with its SDRAM | 8 of 8 as expected |

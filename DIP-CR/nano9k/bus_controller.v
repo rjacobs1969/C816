@@ -5,16 +5,19 @@
 // PHI2 low for the first L steps and high for the rest. L is half of N; above
 // 8 MHz it is up to one step more, because the address path is then the limit.
 //
-//   L-1   sample bank, A8-A15, R/W, VDA. SRAM A12-A18 and select follow.
+//   L-1   sample bank, A8-A15, R/W, VDA, VP. SRAM A13-A18 follow.
 //         The converters switch from A8-A15 (U_HI) to A0-A7 (U_LO)
-//   L     PHI2 rises; SRAM WE falls on a write
+//   L     PHI2 rises; SRAM select falls
 //   L+2   SRAM OE falls on a read (L+1 above 8 MHz)
 //   L+4   sample A0-A7 and read the block RAM (L+1 above 8 MHz)
-//   N     PHI2 falls, WE and OE rise, writes are taken over, U_LO off
+//   N     PHI2 falls, SRAM select and OE rise, writes are taken over, U_LO off
 //   N+2   U_HI on (N+1 above 8 MHz)
 //
 // Up to 8 MHz, one converter is off before the other goes on, by the datasheet.
 // Above that they switch at the same moment, and may overlap for a few ns.
+//
+// SRAM WE is the CPU's own R/W. So the select may only be low while PHI2 is high:
+// before that the address still changes, and a write would go to a wrong place.
 //
 // Only block RAM cycles always run at full speed. The others keep PHI2 high for
 // at least: SRAM 8 steps (register SRAMTIME), I/O and boot ROM 12 steps (125 ns).
@@ -36,7 +39,7 @@
 // chip is off the data bus in time.
 //
 // Memory as the CPU sees it:
-//   bank $00       16 pages of 4 KB, translated by the MMU, one map per task
+//   bank $00       8 pages of 8 KB, translated by the MMU, one map per task
 //   $00DD00-DDFF   W65C22 VIA, 16 registers
 //   $00DE00-DEFF   audio/video controller (Tang Nano 20K), 256 registers
 //   $00DF00-DFFF   registers of this controller, see below
@@ -57,7 +60,7 @@
 //   $DF00 CTRL    bit 0 = boot ROM on (1 after reset)
 //   $DF01 LED     bits 0-5, 1 = on
 //   $DF02 TASK    0-15, the map used for bank 0
-//   $DF03 MAPSEL  0-15, the map that $DF10-DF1F shows
+//   $DF03 MAPSEL  0-15, the map that $DF10-DF17 shows
 //   $DF04 STATUS  read only: bit 7 = level of the IRQ line,
 //                 bit 0 = the reset button was held until all LEDs lit
 //   $DF05 FCTRL   flash chip: bit 0 = select, bit 1 = each read of FDATA also
@@ -76,11 +79,16 @@
 //                 $9F after a reset
 //   $DF0A SRAMTIME  2-31: PHI2 is high for at least this many steps of 10.4 ns in
 //                 SRAM cycles. 8 after a reset: right for 55 ns at any speed
+//   $DF0B VECTOR  bit 0 = interrupts use the table at $DFE0-DFFF; 0 after a reset
+//   $DF0C NMI     write anything: NMI for the CPU, which programs cannot switch off
 //   $DF0F ID      $87 (read only)
-//   $DF10-DF1F    SRAM page (0-255) for CPU page 0-15 of map MAPSEL
-//   After reset every map is page n -> SRAM page n.
+//   $DF10-DF17    SRAM page of 8 KB (0-127, from 64 on in SRAM 1) for CPU page 0-7
+//                 of map MAPSEL. After reset every map is page n -> SRAM page n
 //   $DF20-DF27    text display, see text_display.v
 //   $DF28-DF2F    DMA engine, see psram_dma.v
+//   $DFE0-DFFF    own interrupt vectors, in the order of $FFE0-FFFF. The CPU's VP pin
+//                 tells when it reads a vector, so they work whatever is in memory at
+//                 $FFE0-FFFF. Fill the table before you set VECTOR: a reset does not
 
 module bus_controller #(
     parameter BOOT_MHZ     = 6,         // CPU speed after a reset, 1 to 16
@@ -101,15 +109,16 @@ module bus_controller #(
     output reg          d_oe,
     input  wire         cpu_rwb,
     input  wire         cpu_vda,
+    input  wire         cpu_vp_n,
     input  wire         cpu_irq_n,
+    output wire         nmi,            // 1 = pull the NMI line low
     (* syn_preserve = 1, keep *)
     output reg          cpu_phi2,
     output reg          cpu_res_n,
 
-    output wire [18:12] ram_a,
-    output wire [1:0]   ram_ce_n,
+    output wire [18:13] ram_a,
+    output reg  [1:0]   ram_ce_n,
     output reg          ram_oe_n,
-    output reg          ram_we_n,
     output reg          av_cs_n,
     output reg          via_cs_n,
     output reg          via_phi2,
@@ -180,6 +189,8 @@ module bus_controller #(
     reg [4:0] blocks = 5'h1F;
     reg       rom_write = 1'b1;
     reg [4:0] sram_time = 5'd8;
+    reg       vec_on = 1'b0;
+    reg [2:0] nmi_cnt = 3'd0;
 
     wire bank0  = (bank == 8'h00);
     wire is_via = data && bank0 && (page == 8'hDD);
@@ -193,20 +204,19 @@ module bus_controller #(
     wire is_block = valid && bank0 && in_block && !is_rom;
     wire is_ram = valid && (bank[7:4] == 4'h0) && !is_io && !is_block;
 
-    // ---- MMU: 16 maps of 16 pages, in LUT RAM so it answers at once ----
-    reg [7:0] map_a [0:255];            // for the SRAM address
-    reg [7:0] map_b [0:255];            // same contents, for reading back
+    // ---- MMU: 16 maps of 8 pages, in LUT RAM so it answers at once ----
+    reg [6:0] map_a [0:127];            // for the SRAM address
+    reg [6:0] map_b [0:127];            // same contents, for reading back
     reg       map_we = 1'b0;
-    reg [7:0] map_wa = 8'd0, map_wd = 8'd0;
+    reg [6:0] map_wa = 7'd0, map_wd = 7'd0;
     always @(posedge clk) if (map_we) begin
         map_a[map_wa] <= map_wd;
         map_b[map_wa] <= map_wd;
     end
-    wire [7:0] mapped   = map_a[{task_id, page[7:4]}];
-    wire [7:0] ram_page = bank0 ? mapped : {bank[3:0], page[7:4]};
+    wire [6:0] mapped   = map_a[{task_id, page[7:5]}];
+    wire [6:0] ram_page = bank0 ? mapped : {bank[3:0], page[7:5]};
 
-    assign ram_a    = ram_page[6:0];
-    assign ram_ce_n = !is_ram ? 2'b11 : ram_page[7] ? 2'b01 : 2'b10;
+    assign ram_a    = ram_page[5:0];
 
     // ---- CPU speed ----
     function [6:0] steps(input [4:0] mhz);      // 96 / MHz, rounded up
@@ -283,7 +293,7 @@ module bus_controller #(
     initial begin
         cpu_phi2 = 1'b0;    cpu_res_n = 1'b0;
         mux_hi_oe_n = 1'b1; mux_lo_oe_n = 1'b1;
-        ram_oe_n = 1'b1;    ram_we_n = 1'b1;    av_cs_n = 1'b1;
+        ram_ce_n = 2'b11;   ram_oe_n = 1'b1;    av_cs_n = 1'b1;
         via_cs_n = 1'b1;    via_phi2 = 1'b0;
         d_oe = 1'b0;        led = 6'd0;
     end
@@ -314,6 +324,8 @@ module bus_controller #(
             if (step == sample_at) begin
                 bank  <= d_in;
                 page  <= mux_a;
+                if (!cpu_vp_n && vec_on)
+                    page[5] <= 1'b0;        // own vectors: $FFE0-FFFF becomes $DFE0-DFFF
                 read  <= cpu_rwb;
                 valid <= cpu_res_n;
                 data  <= cpu_vda && cpu_res_n;
@@ -330,7 +342,7 @@ module bus_controller #(
                 io          <= is_io;
                 ram         <= is_ram;
                 block       <= is_block;
-                ram_we_n    <= !(is_ram && !read && run);
+                ram_ce_n    <= !(is_ram && (read || run)) ? 2'b11 : ram_page[6] ? 2'b01 : 2'b10;
                 cpu_res_n   <= run;
             end
         end else begin
@@ -361,7 +373,7 @@ module bus_controller #(
                 high     <= 1'b0;
                 cpu_phi2 <= 1'b0;
                 ram_oe_n <= 1'b1;
-                ram_we_n <= 1'b1;
+                ram_ce_n <= 2'b11;
                 av_cs_n  <= 1'b1;
                 d_oe     <= 1'b0;
                 mux_lo_oe_n <= 1'b1;
@@ -392,9 +404,9 @@ module bus_controller #(
 
     // While the CPU is in reset, fill all maps with page n -> page n
     always @(posedge clk) begin
-        map_we <= !cpu_res_n || (wr && low[7:4] == 4'h1);
-        map_wa <= !cpu_res_n ? rst_cnt[7:0] : {mapsel, low[3:0]};
-        map_wd <= !cpu_res_n ? {4'h0, rst_cnt[3:0]} : wd;
+        map_we <= !cpu_res_n || (wr && low[7:3] == 5'b00010);
+        map_wa <= !cpu_res_n ? rst_cnt[6:0] : {mapsel, low[2:0]};
+        map_wd <= !cpu_res_n ? {4'h0, rst_cnt[2:0]} : wd[6:0];
     end
 
     always @(posedge clk) begin
@@ -407,8 +419,12 @@ module bus_controller #(
             blocks  <= 5'h1F;
             rom_write <= 1'b1;
             sram_time <= 5'd8;
-        end else if (wr) begin
-            case (low)
+            vec_on    <= 1'b0;
+            nmi_cnt   <= 3'd0;
+        end else begin
+            if (cycle_end && nmi_cnt != 3'd0)
+                nmi_cnt <= nmi_cnt - 3'd1;
+            if (wr) case (low)
                 8'h00: rom_on  <= wd[0];
                 8'h01: led     <= wd[5:0];
                 8'h02: task_id <= wd[3:0];
@@ -416,9 +432,20 @@ module bus_controller #(
                 8'h07: speed   <= (wd == 8'd0) ? 5'd1 : (wd > 8'd16) ? 5'd16 : wd[4:0];
                 8'h09: {rom_write, blocks} <= {wd[7], wd[4:0]};
                 8'h0A: sram_time <= (wd < 8'd2) ? 5'd2 : (wd > 8'd31) ? 5'd31 : wd[4:0];
+                8'h0B: vec_on  <= wd[0];
+                8'h0C: nmi_cnt <= 3'd4;         // low for 4 CPU cycles
                 default: ;
             endcase
         end
+    end
+    assign nmi = (nmi_cnt != 3'd0);
+
+    // Own interrupt vectors
+    reg [7:0] vec_ram [0:31];
+    reg [7:0] vec_q = 8'h00;
+    always @(posedge clk) begin
+        if (wr && low[7:5] == 3'b111) vec_ram[low[4:0]] <= wd;
+        vec_q <= vec_ram[low[4:0]];
     end
 
     assign text_wr = wr && low[7:3] == 5'b00100;
@@ -491,26 +518,35 @@ module bus_controller #(
     reg [1:0] irq_sync = 2'b11;
     always @(posedge clk) irq_sync <= {irq_sync[0], cpu_irq_n};
 
-    reg [7:0] map_q = 8'h00, reg_q = 8'h00;
+    // Two halves, so that the choice is fast enough: $DF00-DF0F and the rest
+    reg [6:0] map_q  = 7'h00;
+    reg [7:0] reg_lo = 8'h00, reg_hi = 8'h00;
+    reg       is_lo  = 1'b0;
     always @(posedge clk) begin
-        map_q <= map_b[{mapsel, low[3:0]}];
-        casez (low)
-            8'h00:   reg_q <= {7'd0, rom_on};
-            8'h01:   reg_q <= {2'd0, led};
-            8'h02:   reg_q <= {4'd0, task_id};
-            8'h03:   reg_q <= {4'd0, mapsel};
-            8'h04:   reg_q <= {irq_sync[1], 6'd0, long_press};
-            8'h05:   reg_q <= {spi_busy, 5'd0, spi_next, !flash_cs_n};
-            8'h06:   reg_q <= spi_data;
-            8'h07:   reg_q <= {3'd0, speed};
-            8'h08:   reg_q <= {3'd0, wdog_speed};
-            8'h09:   reg_q <= {rom_write, 2'd0, blocks};
-            8'h0A:   reg_q <= {3'd0, sram_time};
-            8'h0F:   reg_q <= 8'h87;
-            8'h1?:   reg_q <= map_q;
-            8'b00100???: reg_q <= text_q;
-            8'b00101???: reg_q <= dma_q;
-            default: reg_q <= 8'h00;
+        map_q <= map_b[{mapsel, low[2:0]}];
+        is_lo <= (low[7:4] == 4'h0);
+        case (low[3:0])
+            4'h0:    reg_lo <= {7'd0, rom_on};
+            4'h1:    reg_lo <= {2'd0, led};
+            4'h2:    reg_lo <= {4'd0, task_id};
+            4'h3:    reg_lo <= {4'd0, mapsel};
+            4'h4:    reg_lo <= {irq_sync[1], 6'd0, long_press};
+            4'h5:    reg_lo <= {spi_busy, 5'd0, spi_next, !flash_cs_n};
+            4'h6:    reg_lo <= spi_data;
+            4'h7:    reg_lo <= {3'd0, speed};
+            4'h8:    reg_lo <= {3'd0, wdog_speed};
+            4'h9:    reg_lo <= {rom_write, 2'd0, blocks};
+            4'hA:    reg_lo <= {3'd0, sram_time};
+            4'hB:    reg_lo <= {7'd0, vec_on};
+            4'hF:    reg_lo <= 8'h87;
+            default: reg_lo <= 8'h00;
+        endcase
+        casez (low[7:3])
+            5'b00010: reg_hi <= {1'b0, map_q};
+            5'b00100: reg_hi <= text_q;
+            5'b00101: reg_hi <= dma_q;
+            5'b111??: reg_hi <= vec_q;
+            default:  reg_hi <= 8'h00;
         endcase
     end
 
@@ -518,7 +554,7 @@ module bus_controller #(
     boot_rom rom (.clk(clk), .a({page[2:0], low}), .q(rom_q));
 
     reg [7:0] d_slow = 8'd0;
-    always @(posedge clk) d_slow <= is_rom ? rom_q : reg_q;
+    always @(posedge clk) d_slow <= is_rom ? rom_q : is_lo ? reg_lo : reg_hi;
 
     // ---- Block RAM: read when A0-A7 arrive, written one step after the cycle ----
     reg         block_wr = 1'b0;

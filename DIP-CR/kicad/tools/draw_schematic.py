@@ -172,10 +172,10 @@ RES='~{RES}'; IRQ='~{IRQ}'
 frame('SYSTEM CONTROLLER (Tang Nano 9K)  AND  ADDRESS MULTIPLEXER',12.7,12.7,146.05,109.22)
 y0=27.94
 a=place(N9,'A1','Tang Nano 9K',50.8,y0,refat=(38.1,y0-6.35,'left'),valat=(38.1,y0-3.81,'left'))
-L9={1:'~{AV_CS}',2:'~{RAM0_CE}',3:'~{VIA_CS}',4:'~{RAM1_CE}',**{5+i:f'D{i}' for i in range(8)},13:'R/~{W}',14:'PHI2',15:'VDA',16:'VIA_PHI2',17:IRQ,18:'RAM_A12',19:'RAM_A13',20:'RAM_A14',21:'RAM_A15',22:'RAM_A16'}
+L9={1:'~{AV_CS}',2:'~{RAM0_CE}',3:'~{VIA_CS}',4:'~{RAM1_CE}',**{5+i:f'D{i}' for i in range(8)},13:'R/~{W}',14:'PHI2',15:'VDA',16:'VIA_PHI2',17:IRQ,18:'~{NMI}',19:'RAM_A13',20:'RAM_A14',21:'RAM_A15',22:'RAM_A16'}
 for i,t in L9.items(): net(a[f'J5.{i}'],t)
 nc(a['J5.23']); nc(a['J5.24'])
-R9={1:RES,10:'~{MUX_HI_OE}',11:'~{MUX_LO_OE}',19:'RAM_A17',20:'RAM_A18',21:'~{RAM_OE}',22:'~{RAM_WE}'}
+R9={1:RES,10:'~{MUX_HI_OE}',11:'~{MUX_LO_OE}',19:'RAM_A17',20:'RAM_A18',21:'~{RAM_OE}',22:'~{VP}'}
 for i,t in R9.items(): net(a[f'J6.{i}'],t)
 for i in range(12,18): nc(a[f'J6.{i}'])
 net(a['J6.18'],'+5V_9K'); pside(a['J6.23'],'GND'); pside(a['J6.24'],'+3V3')
@@ -194,8 +194,8 @@ text('Leave the SD slot and both LCD\nconnectors of the 9K empty.',68.58,99.06)
 # --- CPU
 frame('CPU',148.59,12.7,209.55,109.22); xc=180.34
 c=place(CPU,'U1','W65C816S6TPG-14',xc,y0,fp=DIP%'40_W15.24mm',refat=(xc+4.45,y0-6.35,'left'),valat=(xc+4.45,y0-3.81,'left'))
-for k,t in {'40':RES,'37':'PHI2','34':'R/~{W}','39':'VDA','4':IRQ,'6':'~{NMI}','3':'~{ABORT}','2':'RDY','36':'BE'}.items(): net(c[k],t,10.16)
-for k in('7','1','5','35','38'): nc(c[k])
+for k,t in {'40':RES,'37':'PHI2','34':'R/~{W}','39':'VDA','4':IRQ,'6':'~{NMI}','3':'~{ABORT}','2':'RDY','36':'BE','1':'~{VP}'}.items(): net(c[k],t,10.16)
+for k in('7','5','35','38'): nc(c[k])
 for i in range(16): net(c[str((9 if i<12 else 10)+i)],f'A{i}',7.62)
 for i in range(8): net(c[str(33-i)],f'D{i}',7.62)
 power('+3V3',*c['8'][:2]); power('GND',*c['21'][:2])
@@ -205,12 +205,12 @@ text('PHI2: 1 to 16 MHz, set in $DF07',151.13,102.87)
 frame('SRAM, 512 KB each',212.09,12.7,317.5,109.22); yr=y0+22.86
 for k,(ref,xr) in enumerate((('U4',240.03),('U5',290.83))):
     m=place(RAM,ref,'AS6C4008-55PCN',xr,yr,fp=DIP%'32_W15.24mm',refat=(xr+4.45,yr-30.48,'left'),valat=(xr+4.45,yr-27.94,'left'))
-    names=dict(zip(['12','11','10','9','8','7','6','5','27','26','23','25'],[f'A{i}' for i in range(12)])); names|=dict(zip(['4','28','3','31','2','30','1'],[f'RAM_A{i}' for i in range(12,19)]))
+    names=dict(zip(['12','11','10','9','8','7','6','5','27','26','23','25'],[f'A{i}' for i in range(12)])); names|=dict(zip(['4'],['A12'])); names|=dict(zip(['28','3','31','2','30','1'],[f'RAM_A{i}' for i in range(13,19)]))
     for p,t in names.items(): net(m[p],t,10.16)
     for i,p in enumerate(['13','14','15','17','18','19','20','21']): net(m[p],f'D{i}',7.62)
-    net(m['22'],f'~{{RAM{k}_CE}}',10.16); net(m['24'],'~{RAM_OE}',10.16); net(m['29'],'~{RAM_WE}',10.16)
+    net(m['22'],f'~{{RAM{k}_CE}}',10.16); net(m['24'],'~{RAM_OE}',10.16); net(m['29'],'R/~{W}',10.16)
     power('+3V3',*m['32'][:2]); power('GND',*m['16'][:2])
-text('U5 is optional: leave its socket empty with a single SRAM.\nA0-A11 come from the CPU, RAM_A12-RAM_A18 from the MMU in the 9K.',214.63,99.06)
+text('U5 is optional: leave its socket empty with a single SRAM.\nA0-A12 and R/W come from the CPU, RAM_A13-RAM_A18 from the MMU in the 9K.',214.63,99.06)
 
 # --- VIA
 frame('VIA, $DD00',320.04,12.7,407.67,109.22); xv=349.25
@@ -349,9 +349,9 @@ box('CPU','W65C816S',185.42,207.01,210.82,234.95)
 box('SRAM','1 or 2 x\n512 KB',240.03,207.01,265.43,234.95)
 arrow((185.42,213.36),(160.02,213.36)); text('A0-A15',172.72,212.6,1.35,just='bottom')
 arrow((132.08,213.36),(107.95,213.36)); text('8 lines',120.02,212.6,1.35,just='bottom')
-arrow((210.82,213.36),(240.03,213.36)); text('A0-A11',225.43,212.6,1.35,just='bottom')
+arrow((210.82,213.36),(240.03,213.36)); text('A0-A12, R/W',225.43,212.6,1.35,just='bottom')
 arrow((107.95,226.06),(185.42,226.06)); text('PHI2 1-16 MHz, reset',146.69,225.3,1.35,just='bottom')
-arrow((84.46,207.01),(84.46,204.0),(252.73,204.0),(252.73,207.01)); text('A12-A18 from the MMU, select, read, write',172.72,203.3,1.35,just='bottom')
+arrow((84.46,207.01),(84.46,204.0),(252.73,204.0),(252.73,207.01)); text('A13-A18 from the MMU, select, read',172.72,203.3,1.35,just='bottom')
 box('HDMI 1','text, 640 x 480',22.86,212.09,46.99,224.79,'224 236 255 1'); arrow((60.96,218.44),(46.99,218.44))
 yb_=243.84; line((60.96,yb_),(265.43,yb_),w=1.1,col='0 0 132 1'); text('D0-D7, data bus (carries the bank address while PHI2 is low)',134.6,yb_-.9,1.5,True,'bottom',color='0 0 132 1')
 for x in(72.39,198.12,252.73): arrow((x,234.95),(x,yb_),both=True,w=.6,col='0 0 132 1')
@@ -364,7 +364,7 @@ box('USB keyboard','',119.38,266.7,149.86,273.05,'224 236 255 1'); arrow((119.38
 box('U8, U9','A8-A15 or A0-A7, 3.3 V',129.54,250.19,162.56,260.35); arrow((185.42,231.14),(175.26,231.14),(175.26,255.27),(162.56,255.27)); arrow((129.54,255.27),(107.95,255.27)); text('8 lines',118.75,254.5,1.35,just='bottom')
 text('A0-A15',176.5,239.4,1.35)
 box('J1','20 I/O lines',240.03,257.81,265.43,270.51,'224 236 255 1'); arrow((210.82,264.16),(240.03,264.16),both=True)
-text('IRQ: VIA and 20K to the CPU, the 9K can see and pull it too',60.96,278.13,1.35)
+text('IRQ: VIA and 20K to the CPU, the 9K can see and pull it too.  NMI: from the 9K.  VP: tells the 9K that a vector is read',60.96,278.13,1.35)
 
 # --- notes
 frame('NOTES',345.44,198.12,407.67,250.19)
@@ -374,7 +374,7 @@ text('1. Not built yet: checked by netlist and\n    simulation only.\n2. Nothing
 os.makedirs(OUT,exist_ok=True)
 ls=' '.join(v[0] for v in lib.values())
 sch=f'''(kicad_sch (version 20260306) (generator "eeschema") (generator_version "10.0") (uuid "{ROOT}") (paper "A3")
-(title_block (title "C816 DIP-CR") (date "2026-12-23") (rev "0.2") (comment 1 "65C816 computer with two Tang Nano FPGA boards, DIP parts only") (comment 2 "MIT license"))
+(title_block (title "C816 DIP-CR") (date "2026-12-24") (rev "0.3") (comment 1 "65C816 computer with two Tang Nano FPGA boards, DIP parts only") (comment 2 "MIT license"))
 (lib_symbols {ls})
 {chr(10).join(out)}
 (sheet_instances (path "/" (page "1"))) (embedded_fonts no))
