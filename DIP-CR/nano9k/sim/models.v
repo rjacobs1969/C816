@@ -47,21 +47,23 @@ module as6c4008 #(parameter real TAA = 55, parameter NAME = "SRAM", parameter re
         if (errors < 6 && !quiet) $display("  %0t %0s: %0s violated", $realtime, NAME, what);
     end endtask
     wire writing = (ce_n === 1'b0) && (we_n === 1'b0);
+    wire unsure  = (ce_n !== 1'b1) && (we_n !== 1'b1) && !writing;
+    always @(unsure) if (unsure && $realtime > 0) begin #0.001 if (unsure) check(0, "CE and WE known"); end
     always @(a) begin if (writing) check(0, "address stable in write"); t_a = $realtime; end
     always @(dq) t_d = $realtime;
     always @(negedge ce_n) t_ce = $realtime;
-    always @(negedge we_n) t_we = $realtime;
-    integer errors_was;
-    always @(posedge we_n) if (ce_n === 1'b0 && t_we > 0) begin
+    integer errors_was;                 // a write ends when CE or WE rises
+    always @(writing) if (writing) begin t_we = $realtime; end
+    else if (t_we > 0) begin
         errors_was = errors;
         check($realtime - t_we >= 45 * K * TAA / 55, "tWP 45 ns");
         check($realtime - t_a  >= 50 * K * TAA / 55, "tAW 50 ns");
         check($realtime - t_ce >= 50 * K * TAA / 55, "tCW 50 ns");
         check($realtime - t_d  >= 25 * K * TAA / 55, "tDW 25 ns");
+        check(t_a <= t_we, "tAS 0 ns");
         check(^dq !== 1'bx && ^a !== 1'bx, "known data and address");
         mem[a] = (errors == errors_was) ? dq : 8'bx;    // rules broken: unknown data
     end
-    always @(posedge ce_n) if (we_n === 1'b0) check(0, "CE held until WE high");
 endmodule
 
 // W65C22S registers as plain memory, with the bus timing of the 3.3 V column

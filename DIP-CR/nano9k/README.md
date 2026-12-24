@@ -84,6 +84,18 @@ takes about 0.23 ms.
 - The DMA engine also works while the CPU sees SRAM there (block switched off in `$DF09`).
 - With two blocks, the CPU can use one while the other is copied.
 
+## Interrupts
+- Writing anything to `$DF0C` gives the CPU an NMI. Programs cannot switch that off, unlike an IRQ.
+- The CPU's VP pin tells the 9K when an interrupt vector is read. Normally the vectors come from memory at
+  `$FFE0-FFFF`. With bit 0 of `$DF0B` set, they come from a table at `$DFE0-DFFF`, in the same order: NMI in
+  emulation mode is at `$DFFA-DFFB` instead of `$FFFA-FFFB`, for example. So an interrupt program of your own
+  also works under the ROM of another computer.
+- Fill the table first: it has no useful contents after power-up. A reset switches it off and does not clear it.
+
+## MMU
+Bank 0 has 8 pages of 8 KB. `$DF10-DF17` hold the SRAM page (0-127) for each, for the map in `$DF03`; `$DF02`
+chooses which of the 16 maps the CPU uses. Pages from 64 on are in SRAM 1. Only addresses that show SRAM are mapped.
+
 ## CPU speed
 Write 1 to 16 (MHz) to `$DF07`; reading it gives the value back. The clock is 96 MHz divided
 by a whole number, so 5, 7, 9, 10, 11, 13, 14 and 15 come out a little lower (see
@@ -151,11 +163,12 @@ program copies them to block RAM and SRAM and starts them through the vector at 
 
 ## Not tested by the boot program
 SRAM 1 (only by the speed test), bank 0 of the SRAM, block RAM 1 and 2 (only by the speed test), the VIA,
-the 20K and the MMU.
+the 20K, the MMU, NMI and VP.
 
 ## What the simulation assumes
 - Slowest datasheet delays for the CPU, the W65C22S, both SN74LVC245A and both AS6C4008-55.
 - The flash chip answers within 10 ns. That is from a similar Puya chip, not the P25Q32U.
+- NMI rises within 150 ns through its 3.3K resistor.
 - FPGA pins: 4 to 7 ns, plus 6 ns for the MMU or the block RAM. These are estimates.
 - The CPU stops driving the bank address within 20 ns. The datasheet gives no value.
 - After a read, the wires hold the data for the CPU's 10 ns hold time.
@@ -164,7 +177,7 @@ the 20K and the MMU.
 - The VIA starts to drive the bus 5 ns after PHI2 rises (no value in its datasheet).
   The CPU may still show the bank then, so both can drive for up to 15 ns.
 - The flash model only knows the read command.
-- The CPU model only knows the instructions in `boot.s`. A "crash" means that it stops. No interrupts, WAI or RDY.
+- The CPU model only knows the instructions in `boot.s`. A "crash" means that it stops. Interrupts are only tested as bus cycles, in the order of the datasheet. No WAI or RDY.
 - The HDMI signal is checked up to the 10-bit words. The serializers, the second PLL and the pins are
   not simulated, only built.
 - The PSRAM model follows the datasheet of a similar chip (ISSI IS66WVH8M8). Gowin does not publish

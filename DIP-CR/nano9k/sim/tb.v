@@ -26,23 +26,26 @@ module tb;
     // ---- Controller, with pin delays ----
     reg clk = 0; always #(STEP/2) clk = ~clk;
     reg button_n = 1;
-    wire f_hi, f_lo, f_phi, f_res, f_oe, f_we, f_av, f_via, f_vclk, f_doe;
-    wire [7:0] f_dout; wire [6:0] f_a; wire [1:0] f_ce; wire [5:0] led;
-    reg p_hi = 1, p_lo = 1, phi2 = 0, res_n = 0, oe_n = 1, we_n = 1, av_n = 1, via_n = 1, vclk = 0, doe = 0;
-    reg [7:0] dout = 0; reg [6:0] ra = 0; reg [1:0] ce_n = 3;
+    wire f_hi, f_lo, f_phi, f_res, f_oe, f_av, f_via, f_vclk, f_doe;
+    wire [7:0] f_dout; wire [5:0] f_a; wire f_nmi; wire [1:0] f_ce; wire [5:0] led;
+    reg p_hi = 1, p_lo = 1, phi2 = 0, res_n = 0, oe_n = 1, av_n = 1, via_n = 1, vclk = 0, doe = 0;
+    reg [7:0] dout = 0; reg [5:0] ra = 0; reg nmi_n = 1; reg [1:0] ce_n = 3;
     always @* phi2 <= #(D_PHI) f_phi;
     always @* p_hi <= #(D_OUT) f_hi;   always @* p_lo <= #(D_OUT) f_lo;
     always @* res_n <= #(D_OUT) f_res; always @* oe_n <= #(D_OUT) f_oe;
-    always @* we_n <= #(D_OUT) f_we;   always @* av_n <= #(D_OUT) f_av;
+    always @* av_n <= #(D_OUT) f_av;
     always @* via_n <= #(D_OUT) f_via;
     always @* vclk <= #(D_PHI) f_vclk;
     always @* doe <= #(D_OUT) f_doe;   always @* dout <= #(D_OUT + 6) f_dout;   // block RAM and choice
-    // MMU lookup and decoding, from register to pin (nextpnr: see README)
-    always @* ra <= #(D_OUT + 6) f_a;  always @* ce_n <= #(D_OUT + 6) f_ce;
+    always @* ce_n <= #(D_OUT) f_ce;
+    // MMU lookup, from register to pin (nextpnr: see README)
+    always @* ra <= #(D_OUT + 6) f_a;
+    // NMI is open drain: down at once, up with a 3.3K resistor
+    always @(f_nmi) if (f_nmi) nmi_n <= #(D_OUT) 1'b0; else nmi_n <= #(D_OUT + 150) 1'b1;
 
     wire [7:0] d, mux;
-    reg [7:0] d_i, mux_i; reg rwb_i, vda_i;
-    reg [15:0] a = 0; reg rwb = 1, vda = 0, vpa = 0;
+    reg [7:0] d_i, mux_i; reg rwb_i, vda_i, vp_i;
+    reg [15:0] a = 0; reg rwb = 1, vda = 0, vpa = 0, vp_n = 1;
     // An FPGA pin always reads 0 or 1. In the speed test, unknown becomes random;
     // in the other tests it stays unknown, so that it is noticed
     function [7:0] pin(input [7:0] v); integer b;
@@ -50,6 +53,7 @@ module tb;
     endfunction
     always @* d_i <= #(D_IN) pin(d);  always @* mux_i <= #(D_IN) pin(mux);
     always @* rwb_i <= #(D_IN) pin(rwb);  always @* vda_i <= #(D_IN) pin(vda);
+    always @* vp_i <= #(D_IN) pin(vp_n);
 
     // ---- Text display: only its registers. tb_video.v tests the picture ----
     wire text_wr, dma_wr; wire [2:0] reg_a; wire [7:0] reg_d, text_q, dma_q;
@@ -92,9 +96,9 @@ module tb;
 
     bus_controller #(.BOOT_MHZ(MHZ), .RESET_CLOCKS(1000), .WDOG_CLOCKS(4000), .HOLD_BIT(12)) dut (
         .clk(clk), .reset_in_n(button_n), .mux_a(mux_i), .mux_hi_oe_n(f_hi), .mux_lo_oe_n(f_lo),
-        .d_in(d_i), .d_out(f_dout), .d_oe(f_doe), .cpu_rwb(rwb_i), .cpu_vda(vda_i),
+        .d_in(d_i), .d_out(f_dout), .d_oe(f_doe), .cpu_rwb(rwb_i), .cpu_vda(vda_i), .cpu_vp_n(vp_i), .nmi(f_nmi),
         .cpu_irq_n(1'b1), .cpu_phi2(f_phi), .cpu_res_n(f_res), .ram_a(f_a), .ram_ce_n(f_ce),
-        .ram_oe_n(f_oe), .ram_we_n(f_we), .av_cs_n(f_av), .via_cs_n(f_via), .via_phi2(f_vclk), .led(led),
+        .ram_oe_n(f_oe), .av_cs_n(f_av), .via_cs_n(f_via), .via_phi2(f_vclk), .led(led),
         .text_wr(text_wr), .dma_wr(dma_wr), .reg_a(reg_a), .reg_d(reg_d), .text_q(text_q), .dma_q(dma_q),
         .b1_clk(clk), .b1_en(1'b1), .b1_we(dma_we1), .b1_addr(dma_a), .b1_d(dma_d), .b1_q(dma_q1),
         .b2_clk(clk), .b2_en(1'b1), .b2_we(dma_we2), .b2_addr(dma_a), .b2_d(dma_d), .b2_q(dma_q2),
@@ -111,8 +115,8 @@ module tb;
 
     // ---- SRAM ----
     wire dr_0, dr_1;
-    as6c4008 #(TAA, "SRAM 0", K) ram0 ({ra, a[11:0]}, ce_n[0], oe_n, we_n, d, dr_0);
-    as6c4008 #(TAA, "SRAM 1", K) ram1 ({ra, a[11:0]}, ce_n[1], oe_n, we_n, d, dr_1);
+    as6c4008 #(TAA, "SRAM 0", K) ram0 ({ra, a[12:0]}, ce_n[0], oe_n, rwb, d, dr_0);
+    as6c4008 #(TAA, "SRAM 1", K) ram1 ({ra, a[12:0]}, ce_n[1], oe_n, rwb, d, dr_1);
 
     // ---- Address converters for the 20K, on 3.3 V ----
     // The LEDs (510 ohm) and pull-ups on the 20K pull the lines up when both are off
@@ -239,10 +243,23 @@ module tb;
         if (beats == seen) begin $display("FAIL: CPU clock stopped"); $finish; end
         seen = beats;
     end
+    // NMI: 15 ns before PHI2 falls. The CPU reacts to the falling edge of the line
+    integer nmis = 0; reg nmi_was = 1; realtime t_nmi = 0;
+    always @(nmi_n) t_nmi = $realtime;
+    always @(negedge phi2) begin
+        if (res_n && !may_crash) begin
+            if (!nmi_n && $realtime - t_nmi < 15 * K) fail("NMI: setup");
+            if (!nmi_n && nmi_was) nmis = nmis + 1;
+        end
+        nmi_was = nmi_n;
+    end
+    reg vp = 0;                         // 1 = the next cycle reads an interrupt vector
+    initial begin rwb = 0; vda = 1; vp_n = 0; #1 rwb = 1; vda = 0; vp_n = 1; end    // in reset: defined outputs
     // One bus cycle. Starts and ends at a falling edge of PHI2.
     task bus(input [23:0] ad, input rd, input [7:0] wd, input da, input pa, output [7:0] q); begin
         a <= #(10*K) 16'bx;  rwb <= #(10*K) 1'bx; vda <= #(10*K) 1'bx; vpa <= #(10*K) 1'bx;
         a <= #(40*K) ad[15:0]; rwb <= #(40*K) rd; vda <= #(40*K) da; vpa <= #(40*K) pa;
+        vp_n <= #(10*K) 1'bx; vp_n <= #(40*K) !vp;
         cpu_on <= #(10*K) 1; cpu_d <= #(10*K) 8'bx; cpu_d <= #(40*K) ad[23:16];
         @(posedge phi2);
         cpu_d <= #(10*K) 8'bx;
@@ -453,7 +470,7 @@ module tb;
     // ---- Random test: compare with an independent picture of the memory ----
     // Cells 0-FFFFF are SRAM, from 100000 on block RAM (at its CPU address)
     reg [7:0]  shadow [0:1179647]; reg known [0:1179647];
-    reg [7:0]  smap [0:255]; reg [3:0] stask, ssel; reg [7:0] sav [0:255]; reg [7:0] svia [0:15];
+    reg [6:0]  smap [0:127]; reg [3:0] stask, ssel; reg [7:0] sav [0:255]; reg [7:0] svia [0:15];
     reg [7:0]  sblk;
     reg [23:0] pool [0:255];
     reg [23:0] ad; reg [20:0] ph; integer i, k, reads = 0, seed, sum; reg [7:0] v;
@@ -461,7 +478,7 @@ module tb;
         if (l[23:16] == 0 && (l[15] ? l[14:13] == 3 && sblk[4] && (rd || sblk[7]) : sblk[l[14:13]]))
             cell_of = {5'b10000, l[15:0]};
         else
-            cell_of = (l[23:16] == 0) ? {1'b0, smap[{stask, l[15:12]}], l[11:0]} : {1'b0, l[19:0]};
+            cell_of = (l[23:16] == 0) ? {1'b0, smap[{stask, l[15:13]}], l[12:0]} : {1'b0, l[19:0]};
     endfunction
     function [7:0] cell_now(input [20:0] c);
         if (!c[20]) cell_now = c[19] ? ram1.mem[c[18:0]] : ram0.mem[c[18:0]];
@@ -472,6 +489,37 @@ module tb;
         endcase
     endfunction
 
+    // ---- Interrupts ----
+    reg [7:0] vtab [0:31]; reg svec = 0; integer want_nmi = 0, vecs = 0, sj, sn; reg [15:0] va; reg [20:0] sc; reg [7:0] sv;
+    // As the CPU does it: 2 internal cycles, 3 (emulation mode) or 4 writes, 2 vector reads
+    task interrupt(input [3:0] kind, input emu); begin
+        va = {11'h7FF, emu, kind};          // nothing known in memory there: use the table
+        if (!svec && ^{cell_now(cell_of(va, 1)), cell_now(cell_of(va + 1, 1))} === 1'bx) begin wr8(24'h00DF0B, 1); svec = 1; end
+        idle; idle; sn = $random(seed) & 127;
+        for (sj = 0; sj < (emu ? 3 : 4); sj = sj + 1) begin
+            sv = $random(seed); sc = cell_of(24'h000180 + sn - sj, 0);
+            wr8(24'h000180 + sn - sj, sv); shadow[sc] = sv; known[sc] = 1; end
+        for (sj = 0; sj < 2; sj = sj + 1) begin
+            sv = svec ? vtab[{emu, kind} + sj] : cell_now(cell_of(va + sj, 1));
+            vp = 1; rd8(va + sj); vp = 0; vecs = vecs + 1;
+            if (q !== sv) fail(svec ? "vector: not from the table" : "vector: not from memory");
+        end
+    end endtask
+    task interrupts(input integer w); case (w)
+        185, 186, 187: interrupt({1'b1, 3'($random(seed))} & 4'hE, v[0]);
+        188: begin                              // a program may read the same addresses: never from the table
+            sv = cell_now(cell_of({16'h00FF, 3'b111, v[4:0]}, 1));
+            if (^sv !== 1'bx) begin rd8({16'h00FF, 3'b111, v[4:0]}); if (q !== sv) fail("read of $FFE0-FFFF taken for a vector"); end
+        end
+        189, 190: begin wr8(24'h00DF0B, v); svec = v[0]; rd8(24'h00DF0B); if (q !== v[0]) fail("VECTOR: wrong value"); end
+        191: begin wr8(24'h00DFE0 + v[4:0], ~v); vtab[v[4:0]] = ~v; rd8(24'h00DFE0 + v[4:0]); if (q !== ~v) fail("vector table: wrong data"); end
+        default: begin
+            wr8(24'h00DF0C, v); want_nmi = want_nmi + 1;
+            repeat (3) idle; if (nmi_n !== 0) fail("NMI: not low"); repeat (6) idle; if (nmi_n !== 1) fail("NMI: not high again");
+            interrupt(4'hA, v[1]);
+        end
+    endcase endtask
+
     // Flash contents and what must be in memory afterwards, made by run.sh
     reg [7:0] target [0:1048575]; integer loaded = 0;
     initial begin
@@ -480,7 +528,7 @@ module tb;
         seed = SEED; sum = 0;
         for (i = 0; i < 1179648; i = i + 1) known[i] = 0;
         sblk = 8'h9F;
-        for (i = 0; i < 256; i = i + 1) smap[i] = i % 16;
+        for (i = 0; i < 128; i = i + 1) smap[i] = i % 8;
         stask = 0; ssel = 0;
 
         // 1. Power-up and boot program
@@ -532,6 +580,7 @@ module tb;
         rd8(24'h00DF0F); if (q !== 8'h87) fail("wrong ID");
         rd8(24'h00DF00); if (q !== 8'h00) fail("ROM still on");
         for (i = 0; i < 256; i = i + 1) begin sav[i] = $random(seed); wr8(24'h00DE00 + i, sav[i]); end
+        for (i = 0; i < 32; i = i + 1) begin vtab[i] = $random(seed); wr8(24'h00DFE0 + i, vtab[i]); end
         for (i = 0; i < 16; i = i + 1) begin svia[i] = $random(seed); wr8(24'h00DD00 + i, svia[i]); end
 
         // 3. Random reads and writes
@@ -547,10 +596,11 @@ module tb;
             i = $random(seed) & 255; ad = pool[$random(seed) & 255]; v = $random(seed);
             ph = cell_of(ad, i >= 100);
             if (i < 100) begin wr8(ad, v); shadow[ph] = v; known[ph] = 1; end
-            else if (i < 194) begin
+            else if (i < 185) begin
                 if (known[ph]) begin rd8(ad); reads = reads + 1; if (q !== shadow[ph]) fail("SRAM: wrong data"); end
                 else idle;
             end
+            else if (i < 194) interrupts(i);
             else if (i < 196) idle;
             else if (i < 203) begin                 // video memory: 1 to 4 writes, and cycles that must do nothing
                 for (m = 0; m <= v[1:0]; m = m + 1) wr8({1'b1, ad[22:0]} + {v, 15'd0} + m, v ^ (m * 85));
@@ -566,8 +616,8 @@ module tb;
             else if (i < 230) wr8(24'h00DF0A, (K < 0.5 ? 2 : 8) + v[1:0]);
             else if (i < 234) begin wr8(24'h00DF02, v); stask = v[3:0]; end
             else if (i < 240) begin wr8(24'h00DF03, v); ssel = v[3:0]; end
-            else if (i < 246) begin wr8(24'h00DF10 + v[3:0], ad[15:8]); smap[{ssel, v[3:0]}] = ad[15:8]; end
-            else if (i < 254) begin rd8(24'h00DF10 + v[3:0]); if (q !== smap[{ssel, v[3:0]}]) fail("map: wrong data"); end
+            else if (i < 246) begin wr8(24'h00DF10 + v[2:0], ad[15:8]); smap[{ssel, v[2:0]}] = ad[14:8]; end
+            else if (i < 254) begin rd8(24'h00DF10 + v[2:0]); if (q !== smap[{ssel, v[2:0]}]) fail("map: wrong data"); end
             else if (i < 255) begin           // mostly the higher speeds: slow cycles take long to simulate
                 m = (v[7:6] == 0) ? 1 + v[5:0] % MAX : (MAX > 3) ? MAX - v[5:0] % 3 : MAX;
                 wr8(24'h00DF07, m); rd8(24'h00DF07); if (q !== m) fail("SPEED: wrong value");
@@ -577,6 +627,7 @@ module tb;
         idle;                                   // let the last write finish
         for (i = 0; i < 1179648; i = i + 1) if (known[i] && cell_now(i) !== shadow[i]) fail("memory contents differ at the end");
 
+        if (nmis != want_nmi) fail("NMI: wrong number");
         // Second port of block RAM 3: both sides must see what the other one writes
         if (errors == 0) begin
             wr8(24'h00DF09, 8'h9F); sblk = 8'h9F;
@@ -636,14 +687,16 @@ module tb;
         if (SPEEDTEST != 0) speed_test;
 
         // 4. Reset button: maps and ROM must come back
+        wr8(24'h00DF0B, 1);
         button_n = 0; repeat (3) idle; button_n = 1;
         @(posedge res_n); @(negedge phi2);
-        rd8(24'h00FFFD); if (q !== 8'hF8 || !dut.rom_on || !fcs) fail("reset: ROM or flash not back");
+        vp = 1; rd8(24'h00FFFC); rd8(24'h00FFFD); vp = 0; if (q !== 8'hF8 || !dut.rom_on || !fcs) fail("reset: ROM or flash not back");
+        rd8(24'h00DF0B); if (q !== 0) fail("reset: VECTOR still on");
         rd8(24'h00DF07); if (q !== MHZ) fail("reset: speed not back");
         if (ps0.errors != 0 || ps1.errors != 0) fail("PSRAM: timing");
         rd8(24'h00DF09); if (q !== 8'h9F) fail("reset: blocks not back");
         rd8(24'h00DF0A); if (q !== 8) fail("reset: SRAM time not back");
-        for (i = 0; i < 256; i = i + 1) if (dut.map_a[i] !== i % 16) fail("reset: map not cleared");
+        for (i = 0; i < 128; i = i + 1) if (dut.map_a[i] !== i % 8) fail("reset: map not cleared");
 
         #2000 if (!v_off && (v_put != v_got || v_waiting)) fail("video memory: writes are missing");
         if (v_lost || (CYCLES > 400 && v_put < 10)) fail("video memory: lost or hardly used");
@@ -651,6 +704,7 @@ module tb;
         errors = errors + flash.errors + via.errors + ram0.errors + ram1.errors;
         if (SPEEDTEST == 0 && av_uses < 256) fail("20K: hardly used");
         $display("  20K: %0d cycles for it, A8-A23 checked in %0d cycles, %0d writes to video memory", av_uses, got, v_got);
+        $display("  interrupts: %0d vector reads, %0d NMI", vecs, nmis);
         $display("%0s: %0d errors, %0d SRAM reads checked, %0.2f MHz, bus overlap: %0.1f ns, VIA %0.1f ns",
             errors ? "FAIL" : "PASS", errors, reads, fastest, worst_clash, worst_via);
         $finish;
